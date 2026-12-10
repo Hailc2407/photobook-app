@@ -1,0 +1,2 @@
+{ "name": "Photobook Studio", "short_name": "Photobook", "start_url": "./", "scope": "./", "display": "standalone", "background_color": "#14110f", "theme_color": "#14110f", "lang": "vi",
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }] }
