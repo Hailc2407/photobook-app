@@ -32,7 +32,7 @@ DIR="${SACH_DIR:-${1:-}}"
 [ -n "${DIR}" ] || DIR=$(pick_folder) || stop
 DIR="${DIR%/}"
 [ -f "${DIR}/index.html" ] && grep -q "content=\"${MARK}\"" "${DIR}/index.html" && [ -f "${DIR}/book/start.bin" ] || die "Thư mục này không phải sách do nút Chia sẻ tạo ra."
-grep -q 'data-locked="yes"' "${DIR}/index.html" || die "Cuốn sách này chưa được mã hoá nên không đăng."
+if grep -q 'data-locked="yes"' "${DIR}/index.html"; then LOCKED=1; KIND="đã mã hoá"; elif grep -q 'data-locked="no"' "${DIR}/index.html"; then LOCKED=0; KIND="KHÔNG KHOÁ (ai cũng xem và tải được ảnh)"; else die "Không rõ cuốn sách này có khoá hay không. Hãy xuất lại."; fi
 # chỉ những tệp của sách: mọi thứ lạ (ảnh chưa mã hoá, tệp ghi khoá...) đều làm lệnh dừng lại
 ODD=$(cd "${DIR}" && find . -type f -o -type l | grep -vE '^\./(index\.html|\.nojekyll|app/viewer\.(js|css)|paper/[a-z0-9-]+\.webp|book/([0-9a-f]{32}|start)\.bin|\.git/.*|(.*/)?\.DS_Store)$' | head -5)
 [ -z "${ODD}" ] || die "Trong thư mục sách có tệp lạ, hãy bỏ ra ngoài rồi chạy lại: ${ODD}"
@@ -92,7 +92,7 @@ fi
 
 # ───── 3. hỏi lại trước khi đưa lên ─────
 if [ "${CREATE}" = 1 ]; then WHAT="Tạo repo CÔNG KHAI mới ${FULL}"; elif [ -n "${SUB}" ]; then WHAT="Đặt vào thư mục ${SUB} của repo ${FULL}"; elif [ -n "${PARENT}" ]; then WHAT="Thay cuốn sách đang có ở repo ${FULL}"; else WHAT="Đặt vào repo ${FULL}"; fi
-MSG="${WHAT} và đưa lên ${SIZE} MB đã mã hoá?"
+MSG="${WHAT} và đưa lên ${SIZE} MB, ${KIND}?"
 [ "${PAGES}" = 1 ] || MSG="${MSG} GitHub Pages sẽ được bật cho repo này."
 say "${MSG}"
 [ "${SACH_YES:-0}" = 1 ] || confirm "${MSG}" || stop
@@ -133,12 +133,15 @@ for _ in $(seq 1 "${SACH_TRIES:-60}"); do
 done
 [ "${UP}" = 1 ] || say "Trang chưa lên kịp, thường thêm vài phút nữa là có."
 
-KEY=$(pbpaste 2>/dev/null | grep -oE '(^|[#?&]k=)[A-Za-z0-9_-]{43}$' | head -1 | grep -oE '[A-Za-z0-9_-]{43}$')
-if [ -z "${KEY}" ] && [ "${SACH_YES:-0}" != 1 ]; then KEY=$(ask "Xong rồi. Dán khoá vào đây để ghép thành link gửi đi (trong Photobook Studio: Chia sẻ › Chép khoá). Khoá chỉ dùng trên máy này." "" | grep -oE '[A-Za-z0-9_-]{43}$'); fi
+KEY=""
+if [ "${LOCKED}" = 1 ]; then
+  KEY=$(pbpaste 2>/dev/null | grep -oE '(^|[#?&]k=)[A-Za-z0-9_-]{43}$' | head -1 | grep -oE '[A-Za-z0-9_-]{43}$')
+  if [ -z "${KEY}" ] && [ "${SACH_YES:-0}" != 1 ]; then KEY=$(ask "Xong rồi. Dán khoá vào đây để ghép thành link gửi đi (trong Photobook Studio: Chia sẻ › Chép khoá). Khoá chỉ dùng trên máy này." "" | grep -oE '[A-Za-z0-9_-]{43}$'); fi
+fi
 LINK="${URL}${KEY:+#k=${KEY}}"
 printf %s "${LINK}" | pbcopy 2>/dev/null
 say "✓ Link của cuốn sách (đã chép sẵn):"; echo "${LINK}"
-[ -n "${KEY}" ] || say "Link này chưa có khoá, người mở sẽ được hỏi khoá."
+[ -n "${KEY}" ] || [ "${LOCKED}" = 0 ] || say "Link này chưa có khoá, người mở sẽ được hỏi khoá."
 if [ "${SACH_YES:-0}" != 1 ]; then
   osascript -e 'on run a' -e 'set r to display dialog "Link đã chép sẵn, chỉ việc dán gửi đi:" & return & return & (item 1 of a) with title "Đăng sách" buttons {"Đóng", "Mở xem thử"} default button 2' -e 'if button returned of r is "Mở xem thử" then open location (item 1 of a)' -e 'end run' "${LINK}" >/dev/null 2>&1
 fi

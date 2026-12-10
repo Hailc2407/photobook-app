@@ -38,7 +38,7 @@ export function ShareDialog({ onClose }: { onClose(): void }) {
   const size = useMemo(() => Math.round((estimate(book, assets, quality) + FIXED) * (kind === "html" ? 4 / 3 : 1)), [book, assets, quality, kind]);
   const shut = dirs.filter((d) => !d.ok);
 
-  useEffect(() => { void loadRecord(project).then((r) => { setRec(r); setSite(r.site ?? ""); }); }, [project]);
+  useEffect(() => { void loadRecord(project).then((r) => { setRec(r); setSite(r.site ?? ""); setLocked(!r.open); }); }, [project]);
   useEffect(() => () => abort.current?.abort(), []);
   useEffect(() => { card.current?.focus(); }, []);
   useEffect(() => {
@@ -66,11 +66,11 @@ export function ShareDialog({ onClose }: { onClose(): void }) {
     }
     const ac = (abort.current = new AbortController());
     setSt({ at: "run", s: { done: 0, total: 1, text: "Đang chuẩn bị" } });
-    const job: ShareJob = { project, book, assets, quality, locked: kind === "folder" || locked, signal: ac.signal, onStep: (s) => { if (!ac.signal.aborted) setSt({ at: "run", s }); } };
-    const r0: ShareRecord = { ...rec, names: { ...rec.names }, sigs: dir && rec.dir && (await rec.dir.isSameEntry(dir).catch(() => false)) ? { ...rec.sigs } : {}, ...(dir ? { dir } : {}) };
+    const job: ShareJob = { project, book, assets, quality, locked, signal: ac.signal, onStep: (s) => { if (!ac.signal.aborted) setSt({ at: "run", s }); } };
+    const r0: ShareRecord = { ...rec, ...(kind === "folder" ? { open: !locked } : {}), names: { ...rec.names }, sigs: dir && rec.dir && (await rec.dir.isSameEntry(dir).catch(() => false)) ? { ...rec.sigs } : {}, ...(dir ? { dir } : {}) };
     try {
-      if (dir) { const r = await toFolder(job, r0, dir); setSt({ at: "done", r, where: dir.name, locked: true, kind }); }
-      else if (kind === "folder") { const r = await toZip(job, r0, name); save(r.blob, `${name}.zip`); setSt({ at: "done", r, where: `${name}.zip`, locked: true, kind }); }
+      if (dir) { const r = await toFolder(job, r0, dir); setSt({ at: "done", r, where: dir.name, locked, kind }); }
+      else if (kind === "folder") { const r = await toZip(job, r0, name); save(r.blob, `${name}.zip`); setSt({ at: "done", r, where: `${name}.zip`, locked, kind }); }
       else { const r = await toHtml(job, r0), f = `${slug(book.title)}.html`; save(r.blob, f); setSt({ at: "done", r: { ...r, bytes: r.blob.size }, where: f, locked: job.locked, kind }); }
     } catch (e) {
       setSt(ac.signal.aborted ? { at: "idle" } : { at: "fail", why: e instanceof Error ? e.message : String(e) });
@@ -80,11 +80,11 @@ export function ShareDialog({ onClose }: { onClose(): void }) {
   const keep = (r: ShareRecord) => { setRec(r); void saveRecord(project, r); };
   const copy = async (t: string, what: string) => { try { await navigator.clipboard.writeText(t); say(`Đã chép ${what}.`); } catch { say("Không chép được, bạn bôi đen rồi chép tay nhé."); } };
   const address = /^https:\/\/\S+\.\S+/.test(site.trim()) ? site.trim().replace(/#.*$/, "") : "";
-  const link = rec && (address ? `${/\.html?$|\/$/.test(address) ? address : `${address}/`}#k=${rec.key}` : "");
+  const link = rec && (address ? `${/\.html?$|\/$/.test(address) ? address : `${address}/`}${locked ? `#k=${rec.key}` : ""}` : "");
 
   const keyBox = rec && (
     <div className="sh-key">
-      <label className="pdf-field"><span>Khoá mở sách</span><div className="sh-line"><input readOnly value={rec.key} onFocus={(e) => e.target.select()} /><button className="pdf-btn" onClick={() => void copy(`#k=${rec.key}`, "khoá")}>Chép khoá</button></div></label>
+      {locked && <label className="pdf-field"><span>Khoá mở sách</span><div className="sh-line"><input readOnly value={rec.key} onFocus={(e) => e.target.select()} /><button className="pdf-btn" onClick={() => void copy(`#k=${rec.key}`, "khoá")}>Chép khoá</button></div></label>}
       <label className="pdf-field"><span>Đã đăng lên mạng? Dán địa chỉ trang để lấy link gửi đi</span><input value={site} placeholder="https://ten-ban.github.io/photo/" spellCheck={false} onChange={(e) => setSite(e.target.value)} onBlur={() => keep({ ...rec, site: address || undefined })} /></label>
       {link && <div className="sh-line"><input readOnly aria-label="Link gửi đi" value={link} onFocus={(e) => e.target.select()} /><button className="pdf-btn primary" onClick={() => void copy(link, "link")}><Icon n="copy" size={15} /> Chép link</button></div>}
     </div>
@@ -104,12 +104,18 @@ export function ShareDialog({ onClose }: { onClose(): void }) {
             <div className="seg3" role="group" aria-labelledby="sh-q">{QUALITY.map(([q, n]) => <button key={q} aria-pressed={quality === q} onClick={() => setQuality(q)}>{n}<small>khoảng {mb(Math.round((estimate(book, assets, q) + FIXED) * (kind === "html" ? 4 / 3 : 1)))}</small></button>)}</div>
             <p className="pdf-note">{ABOUT[quality]} Vị trí chụp được gỡ bỏ.</p>
           </div>
-          {kind === "html" && <label className="sh-check"><input type="checkbox" checked={locked} onChange={(e) => setLocked(e.target.checked)} /><span>Khoá bằng mã. Bỏ chọn thì ai có tệp cũng mở được ngay, chỉ nên dùng khi gửi riêng cho người quen.</span></label>}
-          {kind === "folder" && <p className="pdf-note">Ảnh và chữ đều được mã hoá trước khi ghi ra. Chỉ ai có link kèm khoá mới xem được. {canWriteFolder ? "Bấm nút dưới rồi chọn nơi đặt thư mục." : "Trình duyệt này không ghi thẳng ra thư mục được, nên bạn sẽ nhận một tệp .zip; nhấp đúp để bung ra thư mục."}</p>}
+          <div className="sh-field"><span id="sh-l">Ai xem được?</span>
+            <div className="sh-kinds" role="radiogroup" aria-labelledby="sh-l">
+              <button role="radio" aria-checked={locked} onClick={() => setLocked(true)}><b>Có khoá</b><span>Ảnh và chữ được mã hoá. Chỉ ai có {kind === "folder" ? "link kèm khoá" : "khoá"} mới xem được.</span></button>
+              <button role="radio" aria-checked={!locked} onClick={() => setLocked(false)}><b>Không khoá</b><span>{kind === "folder" ? "Link ngắn, bấm là xem. Ai có link cũng xem được." : "Mở tệp là xem ngay, không hỏi khoá."}</span></button>
+            </div>
+            {!locked && <p className="pdf-note" data-level="low">{kind === "folder" ? "Đã đăng không khoá thì ai cũng xem và tải được ảnh, kể cả người tìm thấy repo trên GitHub. Sau này thêm khoá cũng không thu hồi được bản đã đăng." : "Ai có tệp này cũng xem được ảnh."}</p>}
+          </div>
+          {kind === "folder" && <p className="pdf-note">{canWriteFolder ? "Bấm nút dưới rồi chọn nơi đặt thư mục." : "Trình duyệt này không ghi thẳng ra thư mục được, nên bạn sẽ nhận một tệp .zip; nhấp đúp để bung ra thư mục."}</p>}
           {quality === "full" && shut.length > 0 && <div className="sh-warn"><p>Cần bạn cho phép đọc lại thư mục {shut.map((d) => d.name).join(", ")} để lấy ảnh gốc.</p><button className="pdf-btn" onClick={() => void useBook.getState().askRead()}>Cho phép đọc</button></div>}
           {kind === "html" && size > 60e6 && <p className="pdf-note" data-level="low">Tệp khá nặng nên sẽ mở chậm. Chọn “Nét” hoặc “Gọn”, hoặc dùng “Đưa lên web”.</p>}
-          {kind === "folder" && rec && (rec.dir || rec.site) && <details className="sh-more"><summary>Khoá và link của cuốn này</summary>{keyBox}
-            <p className="pdf-note">Muốn link cũ không mở được bản mới nữa thì đổi khoá, rồi xuất và đăng lại. <button className="sh-link" onClick={() => { if (confirm("Đổi khoá? Sau khi đăng lại, link cũ sẽ không mở được sách nữa.")) { keep({ ...rec, key: newKey(), names: {}, sigs: {} }); say("Đã đổi khoá. Hãy xuất và đăng lại."); } }}>Đổi khoá</button></p></details>}
+          {kind === "folder" && rec && (rec.dir || rec.site) && <details className="sh-more"><summary>{locked ? "Khoá và link của cuốn này" : "Link của cuốn này"}</summary>{keyBox}
+            {locked && <p className="pdf-note">Muốn link cũ không mở được bản mới nữa thì đổi khoá, rồi xuất và đăng lại. <button className="sh-link" onClick={() => { if (confirm("Đổi khoá? Sau khi đăng lại, link cũ sẽ không mở được sách nữa.")) { keep({ ...rec, key: newKey(), names: {}, sigs: {} }); say("Đã đổi khoá. Hãy xuất và đăng lại."); } }}>Đổi khoá</button></p>}</details>}
           <footer>
             {kind === "folder" && rec?.dir && <button className="pdf-btn" onClick={() => void go(false)}>Chọn nơi khác</button>}
             <button className="pdf-btn primary" disabled={!rec} onClick={() => void go(true)}><Icon n={kind === "folder" ? "save" : "download"} /> {kind === "html" ? "Tạo tệp HTML" : rec?.dir ? `Cập nhật “${rec.dir.name}”` : "Tạo thư mục"}</button>
@@ -127,10 +133,10 @@ export function ShareDialog({ onClose }: { onClose(): void }) {
           <p className="pdf-ok"><Icon n="check" /> Đã tạo <b>{st.where}</b></p>
           <p className="pdf-note">{st.r.photos} ảnh, ghi mới {mb(st.r.bytes)}{st.r.kept > 0 ? `, giữ nguyên ${st.r.kept} tệp không đổi` : ""}.</p>
           {st.r.noOriginal.length > 0 && <p className="pdf-note" data-level="low">{st.r.noOriginal.length} ảnh không đọc được ảnh gốc nên dùng bản nét: {st.r.noOriginal.slice(0, 4).join(", ")}{st.r.noOriginal.length > 4 ? "…" : ""}.</p>}
-          {st.locked && <>
-            {st.kind === "folder" && <p className="pdf-note">Trên máy Mac: bấm “Chép khoá”, rồi nhấp đúp “Dang sach len GitHub” trong thư mục Photobook Studio và chọn thư mục này; cuối cùng bạn nhận được link. Nếu tự đăng thì dán địa chỉ trang vào ô dưới.</p>}
+          {(st.locked || st.kind === "folder") && <>
+            {st.kind === "folder" && <p className="pdf-note">Trên máy Mac: {st.locked ? "bấm “Chép khoá”, rồi " : ""}nhấp đúp “Dang sach len GitHub” trong thư mục Photobook Studio và chọn thư mục này; cuối cùng bạn nhận được link. Nếu tự đăng thì dán địa chỉ trang vào ô dưới.</p>}
             {keyBox}
-            <p className="pdf-note" data-level="low">Giữ kỹ khoá, và đừng đưa khoá hay link đầy đủ lên GitHub. Mất khoá thì phải xuất và đăng lại.</p>
+            {st.locked && <p className="pdf-note" data-level="low">Giữ kỹ khoá, và đừng đưa khoá hay link đầy đủ lên GitHub. Mất khoá thì phải xuất và đăng lại.</p>}
           </>}
           <footer><button className="pdf-btn" onClick={() => setSt({ at: "idle" })}>Quay lại</button><button className="pdf-btn primary" onClick={onClose}>Xong</button></footer>
         </>}

@@ -2,7 +2,7 @@
  * Turning a book into something other people can open: a folder for a web host, or a single HTML file.
  *
  *   index.html  app/  paper/      the reader: the same for every book, nothing private in it
- *   book/<random name>.bin        the photos, words and design, each file encrypted
+ *   book/<random name>.bin        the photos, words and design, each file encrypted if the owner chose a lock
  *
  * The key is kept in this browser and in the link, never in the folder.
  */
@@ -23,6 +23,8 @@ export interface ShareRecord {
   /** What each file in the folder held when it was last written. */
   sigs: Record<string, string>;
   dir?: FileSystemDirectoryHandle;
+  /** The owner chose to put this book on the web without a lock. */
+  open?: boolean;
   /** Where the book was published, as the owner typed it. */
   site?: string;
 }
@@ -95,7 +97,8 @@ async function writeBook(job: ShareJob, rec: ShareRecord, sink: Sink): Promise<S
   let bytes = 0, kept = 0;
   const pack = async (b: Blob) => (key ? seal(key, await b.arrayBuffer()) : b);
   const put = async (name: string, b: Blob) => { bytes += b.size; await sink.write(`book/${name}.bin`, b); };
-  const nameOf = (id: string) => (rec.names[id] ??= hex(randomBytes(16)));
+  // open and locked copies have names of their own: switching rewrites every file, and no browser mixes the two from its cache
+  const nameOf = (id: string) => (rec.names[job.locked ? id : `open:${id}`] ??= hex(randomBytes(16)));
   await saveRecord(job.project, rec);                                      // the key first: an export must never outlive its key
 
   const total = list.length + 2;
@@ -137,17 +140,17 @@ const head = (locked: boolean, csp: string) => `<!doctype html>
 <title>Photobook</title>
 `;
 
-async function writeReader(sink: Sink) {
+async function writeReader(sink: Sink, locked: boolean) {
   const js = await own("viewer/viewer.js"), css = await own("viewer/viewer.css");
   const v = hex(new Uint8Array(await crypto.subtle.digest("SHA-256", await new Blob([js, css]).arrayBuffer()))).slice(0, 10);
   await sink.write("app/viewer.js", js);
   await sink.write("app/viewer.css", css);
   for (const p of PAPER) await sink.write(`paper/${p}.webp`, await own(`paper/${p}.webp`));
   const csp = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src blob: data:; connect-src 'self'; base-uri 'none'; form-action 'none'";
-  await sink.write("index.html", new Blob([`${head(true, csp)}<link rel="stylesheet" href="app/viewer.css?${v}">\n</head>\n<body><div id="root"></div><script src="app/viewer.js?${v}"></script></body>\n</html>\n`], { type: "text/html" }));
+  await sink.write("index.html", new Blob([`${head(locked, csp)}<link rel="stylesheet" href="app/viewer.css?${v}">\n</head>\n<body><div id="root"></div><script src="app/viewer.js?${v}"></script></body>\n</html>\n`], { type: "text/html" }));
 }
 
-/** A folder on this computer, ready to be put on a web host. Always locked. */
+/** A folder on this computer, ready to be put on a web host. */
 export async function toFolder(job: ShareJob, rec: ShareRecord, dir: FileSystemDirectoryHandle): Promise<ShareResult> {
   const sub = new Map<string, FileSystemDirectoryHandle>([["", dir]]);
   const at = async (path: string): Promise<[FileSystemDirectoryHandle, string]> => {
@@ -162,7 +165,7 @@ export async function toFolder(job: ShareJob, rec: ShareRecord, dir: FileSystemD
       try { await w.write(b); await w.close(); } catch (e) { await w.abort().catch(() => {}); throw e; }
     },
   };
-  await writeReader(sink);
+  await writeReader(sink, job.locked);
   const r = await writeBook(job, rec, sink);
   const bookDir = await dir.getDirectoryHandle("book"), old: string[] = [];
   for await (const h of bookDir.values()) { const m = /^([0-9a-f]{32})\.bin$/.exec(h.name); if (m && !r.current.has(m[1])) old.push(h.name); }
@@ -177,7 +180,7 @@ export async function toZip(job: ShareJob, rec: ShareRecord, folder: string): Pr
   const all: [string, Blob][] = [];
   const sink: Sink = { has: async () => false, write: async (p, b) => { all.push([`${folder}/${p}`, b]); } };
   const fresh = { ...rec, sigs: {} };                                      // nothing on disk is known to match
-  await writeReader(sink);
+  await writeReader(sink, job.locked);
   const r = await writeBook(job, fresh, sink);
   const { makeZip } = await import("../store/zip");
   return { ...r, blob: await makeZip((async function* () { yield* all; })()) };

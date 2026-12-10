@@ -61,4 +61,6 @@ npm run dev
 Nút **Chia sẻ** có hai cách:
 
 - **Gửi một tệp**: một tệp HTML chứa cả cuốn, mở bằng trình duyệt trên máy tính, không cần mạng.
-- **Đưa lên web**: một thư mục đã mã hoá để đặt lên GitHub Pages. Trên Mac, nhấp đúp `Dang sach len GitHub.command` (cần `gh auth login` một lần): chọn thư mục, chọn repo có sẵn hoặc tạo mới, rồi nhận link. Khoá chỉ nằm trong link, không lên GitHub.
+- **Đưa lên web**: một thư mục để đặt lên GitHub Pages. Trên Mac, nhấp đúp `Dang sach len GitHub.command` (cần `gh auth login` một lần): chọn thư mục, chọn repo có sẵn hoặc tạo mới, rồi nhận link. Khoá (nếu có) chỉ nằm trong link, không lên GitHub.
+
+Cả hai cách đều chọn được **Có khoá** (mã hoá, chỉ ai có khoá mới xem) hoặc **Không khoá** (ai có link hay tệp cũng xem được ảnh).
