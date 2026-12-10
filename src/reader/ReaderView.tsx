@@ -6,10 +6,12 @@ import type { Book } from "../data/types";
 import { SpreadCanvas, type View } from "./SpreadCanvas";
 import { ZoomViewer } from "./ZoomViewer";
 import { PdfDialog } from "../print/PdfDialog";
+import { ShareDialog } from "../share/ShareDialog";
 import { Icon } from "./icons";
 import "./reader.css";
 
-const BASE = import.meta.env.BASE_URL;
+/** In a one-file book the textures are inside the page itself. */
+const paperUrl = (n: string) => window.__paper?.[n] ?? `${import.meta.env.BASE_URL}paper/${n}.webp`;
 
 /* View settings live in this browser only. Tilt: camera angle above the table in radians (null = the default tilt). */
 const TILT_KEY = "photobook-studio:tilt", SHARP_KEY = "photobook-studio:sharp", LOOK_KEY = "photobook-studio:look", PAGES_KEY = "photobook-studio:pages";
@@ -89,6 +91,7 @@ export function ReaderView() {
   const toggleStraight = () => { if (straightTilt(tilt)) setTilt(lastTilt.current); else { lastTilt.current = tilt; setTilt(STRAIGHT_VIEW); } };
   const [zoom, setZoom] = useState(false);
   const [pdf, setPdf] = useState(false);
+  const [share, setShare] = useState(false);
   const [hint, setHint] = useState(true);
   const [sound, setSound] = useState(() => localStorage.getItem("photobook-studio:sound") !== "off");
   const [stock, setStock] = useState(() => localStorage.getItem("photobook-studio:paper") ?? "matte");
@@ -119,7 +122,7 @@ export function ReaderView() {
         container: el,
         pageAspect: bookRef.current.page.w / bookRef.current.page.h,
         spreadCount: N,
-        paperBase: `${BASE}paper/`,
+        paperUrl,
         stock, sound,
         spineColor: bookRef.current.style.spine,
         elevation: readTilt(),
@@ -162,7 +165,7 @@ export function ReaderView() {
     window.addEventListener("resize", fit);
     return () => window.removeEventListener("resize", fit);
   }, [ready]);
-  useEffect(() => { engine.current?.setInteractive(!zoom && !panel && !pdf); }, [zoom, panel, pdf]);
+  useEffect(() => { engine.current?.setInteractive(!zoom && !panel && !pdf && !share); }, [zoom, panel, pdf, share]);
   useEffect(() => { engine.current?.setElevation(tilt); }, [tilt]);
   useEffect(() => { engine.current?.setTrueColor(trueColor); }, [trueColor]);
   useEffect(() => { engine.current?.setPixelRatio(ratioFor(sharp)); tex.current?.setSharpness(sharp); }, [sharp]);
@@ -181,7 +184,7 @@ export function ReaderView() {
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
-      if (pdf || t.closest?.("input, textarea, select, [contenteditable=true]")) return;
+      if (pdf || share || t.closest?.("input, textarea, select, [contenteditable=true]")) return;
       if (e.key === "Escape") { if (zoom) setZoom(false); else if (panel) setPanel(null); return; }
       if (e.key === "ArrowRight" || e.key === "PageDown" || (e.key === " " && !t.closest("button"))) { e.preventDefault(); next(); }
       else if (e.key === "ArrowLeft" || e.key === "PageUp") { e.preventDefault(); prev(); }
@@ -217,7 +220,7 @@ export function ReaderView() {
       {failure && <FlatReader book={book} assets={assets} k={k} setK={setK} message={failure} />}
 
       <header className="topbar">
-        <div className="brand"><button className="tbtn" onClick={goHome} title="Về danh sách photobook"><Icon n="left" /><span>Sách của tôi</span></button><span className="t">{book.title}</span><span className="s">{book.subtitle}</span></div>
+        <div className="brand">{!__VIEWER__ && <button className="tbtn" onClick={goHome} title="Về danh sách photobook"><Icon n="left" /><span>Sách của tôi</span></button>}<span className="t">{book.title}</span><span className="s">{book.subtitle}</span></div>
         <nav className="tools" aria-label="Công cụ">
           <button className="tbtn" onClick={() => setPanel(panel === "toc" ? null : "toc")} aria-pressed={panel === "toc"} title="Mục lục (T)"><Icon n="list" /><span>Mục lục</span></button>
           <button className="tbtn" onClick={() => setPanel(panel === "thumbs" ? null : "thumbs")} aria-pressed={panel === "thumbs"} title="Các trang (G)"><Icon n="grid" /><span>Các trang</span></button>
@@ -226,8 +229,9 @@ export function ReaderView() {
           <button className="ibtn" onClick={() => setZoom(true)} title="Phóng to trang (Z)" aria-label="Phóng to"><Icon n="zoom" /></button>
           <button className="ibtn" aria-pressed={sound} onClick={() => { const v = !sound; setSound(v); localStorage.setItem("photobook-studio:sound", v ? "on" : "off"); engine.current?.setSound(v); }} title="Âm thanh lật trang" aria-label="Âm thanh"><Icon n={sound ? "sound" : "mute"} /></button>
           <button className="ibtn rare" onClick={toggleFull} title="Toàn màn hình (F)" aria-label="Toàn màn hình"><Icon n={full ? "shrink" : "expand"} /></button>
+          {!__VIEWER__ && <><button className="ibtn" onClick={() => setShare(true)} title="Chia sẻ cuốn sách lật được này" aria-label="Chia sẻ"><Icon n="share" /></button>
           <button className="ibtn" onClick={() => setPdf(true)} title="Tải PDF: bìa, từng spread, bìa sau" aria-label="Tải PDF"><Icon n="download" /></button>
-          <button className="tbtn accent" onClick={() => setMode("edit")} title="Chế độ chỉnh sửa"><Icon n="edit" /><span>Chỉnh sửa</span></button>
+          <button className="tbtn accent" onClick={() => setMode("edit")} title="Chế độ chỉnh sửa"><Icon n="edit" /><span>Chỉnh sửa</span></button></>}
         </nav>
       </header>
 
@@ -297,7 +301,7 @@ export function ReaderView() {
           <h2>Chất liệu giấy</h2>
           {PAPER_STOCKS.map((p) => (
             <button key={p.id} className="row-btn" data-on={stock === p.id} onClick={() => { setStock(p.id); localStorage.setItem("photobook-studio:paper", p.id); void engine.current?.setStock(p.id); }}>
-              <span className="sw" style={{ backgroundColor: p.base, backgroundImage: `url(${BASE}paper/${p.map ?? p.swatch}.webp)` }} />
+              <span className="sw" style={{ backgroundColor: p.base, backgroundImage: `url(${paperUrl(p.map ?? p.swatch!)})` }} />
               <span className="tt">{p.name}<small>{p.spec}</small></span>
             </button>
           ))}
@@ -338,6 +342,7 @@ export function ReaderView() {
       )}
 
       {pdf && <PdfDialog onClose={() => setPdf(false)} />}
+      {share && <ShareDialog onClose={() => setShare(false)} />}
 
       {zoom && <ZoomViewer book={book} assets={assets} view={viewOfState(k, N)} title={labelOf(book, k).main}
         canPrev={k > 0} canNext={k < N + 1} onPrev={() => goTo(k - 1)} onNext={() => goTo(k + 1)} onClose={() => setZoom(false)} />}

@@ -36,6 +36,7 @@ const P: Record<string, string> = {
   flip: "M9 5L4 12l5 7M15 5l5 7-5 7",
   thread: "M3 17c4-8 7 4 11-3s5-6 7-8",
   minus: "M5 12h14",
+  share: "M12 15V4M8 7.5L12 3.5l4 4M6 11H5v9h14v-9h-1",
   crop: "M6 2v16h16M2 6h16v16",
   swap: "M4 8h14l-4-4M20 16H6l4 4",
   bg: "M3 4h18v16H3zM3 20L21 4M3 13l9-9M12 20l9-9",

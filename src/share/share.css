@@ -1,0 +1,20 @@
+.share:focus { outline: none; }
+.share .pdf-note { font-size: 12.5px; opacity: .82; }
+.sh-kinds { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.sh-kinds button { all: unset; box-sizing: border-box; cursor: pointer; display: grid; gap: 5px; align-content: start; padding: 14px; border-radius: 12px; background: rgba(255,255,255,.06); font: 400 12.5px/1.45 "Be Vietnam Pro", sans-serif; }
+.sh-kinds button:hover { background: rgba(255,255,255,.1); }
+.sh-kinds b { font-size: 15px; font-weight: 600; } .sh-kinds span { opacity: .78; }
+.sh-kinds button[aria-checked="true"] { background: rgba(240,193,75,.16); box-shadow: inset 0 0 0 2px #f0c14b; }
+.sh-kinds button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.sh-field { margin-top: 18px; } .sh-field > span { display: block; margin-bottom: 8px; font: 500 12.5px/1 "Be Vietnam Pro", sans-serif; opacity: .8; }
+.share .seg3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.share .seg3 button { all: unset; box-sizing: border-box; cursor: pointer; display: grid; gap: 3px; text-align: center; padding: 10px 6px; border-radius: 10px; background: rgba(255,255,255,.06); font: 500 13px/1.2 "Be Vietnam Pro", sans-serif; }
+.share .seg3 small { font-size: 11.5px; font-weight: 400; opacity: .7; } .share .seg3 button[aria-pressed="true"] { background: #f3eee4; color: #1b1815; } .share .seg3 button:focus-visible { outline: 2px solid #f0c14b; outline-offset: 2px; }
+.sh-check { display: flex; gap: 10px; align-items: start; margin-top: 14px; cursor: pointer; font: 400 12.5px/1.5 "Be Vietnam Pro", sans-serif; } .sh-check input { margin-top: 3px; accent-color: #f0c14b; }
+.sh-warn { margin-top: 14px; display: flex; gap: 12px; align-items: center; justify-content: space-between; padding: 10px 12px; border-radius: 10px; background: rgba(240,193,75,.14); font: 400 12.5px/1.45 "Be Vietnam Pro", sans-serif; } .sh-warn p { margin: 0; }
+.sh-key { margin-top: 14px; } .sh-line { display: flex; gap: 8px; } .sh-line .pdf-btn { flex: none; }
+.share .pdf-field { line-height: 1.4; } .share .pdf-field span { letter-spacing: 0; line-height: 1.4; }
+.share input:not([type="checkbox"]) { box-sizing: border-box; min-width: 0; width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid rgba(255,255,255,.18); background: rgba(255,255,255,.06); color: inherit; font: 400 13px/1.3 "Be Vietnam Pro", sans-serif; } .share input:focus-visible { outline: 2px solid #f0c14b; }
+.sh-more { margin-top: 14px; font: 400 12.5px/1.4 "Be Vietnam Pro", sans-serif; } .sh-more summary { cursor: pointer; opacity: .85; }
+.sh-link { all: unset; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; } .sh-link:focus-visible { outline: 2px solid #f0c14b; }
+@media (max-width: 480px) { .sh-kinds { grid-template-columns: 1fr; } }

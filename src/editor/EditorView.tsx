@@ -15,6 +15,7 @@ import { alignPatches, holding, makePhoto, makeShape, makeText, maxZ, newId, reo
 import { addPagesWith, fillSpread } from "../design/auto";
 import { blankSpread, copySpread, insertSpreadAfter, moveSpread, moveSpreadTo, orphansIfRemoved, removeSpreadAt, whyNotInsert, whyNotRemove } from "../store/pages";
 import { PdfDialog } from "../print/PdfDialog";
+import { ShareDialog } from "../share/ShareDialog";
 import { sourceRect, type Rect } from "../design/render";
 import { nearWeight } from "../design/fonts";
 import "./editor.css";
@@ -76,6 +77,7 @@ export function EditorView() {
   const [dropping, setDropping] = useState(false);
   const [box, setBox] = useState({ w: 900, h: 640 });
   const [pdfOpen, setPdfOpen] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
   const area = useRef<HTMLDivElement>(null);
   const svg = useRef<SVGSVGElement>(null);
   const drag = useRef<Drag | null>(null);
@@ -250,7 +252,7 @@ export function EditorView() {
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
-      if (pdfOpen || confirmRemove || help || t.closest("input, textarea, select, [contenteditable=true]")) return;
+      if (pdfOpen || shareOpen || confirmRemove || help || t.closest("input, textarea, select, [contenteditable=true]")) return;
       const mod = e.metaKey || e.ctrlKey, key = e.key.toLowerCase();
       if (mod && key === "z") { e.preventDefault(); (e.shiftKey ? redo : undo)(); }
       else if (mod && key === "y") { e.preventDefault(); redo(); }
@@ -270,7 +272,7 @@ export function EditorView() {
     };
     window.addEventListener("keydown", on);
     return () => window.removeEventListener("keydown", on);
-  }, [els, target, nudge, undo, redo, drop, select, paste, sheet, cropping, swapping, go, here, say, pdfOpen, confirmRemove, help]);
+  }, [els, target, nudge, undo, redo, drop, select, paste, sheet, cropping, swapping, go, here, say, pdfOpen, shareOpen, confirmRemove, help]);
 
   useEffect(() => {
     if (!menu) return;
@@ -297,7 +299,7 @@ export function EditorView() {
   };
   useEffect(() => {
     const on = (e: ClipboardEvent) => {
-      if (pdfOpen || confirmRemove || help || (e.target as HTMLElement).closest?.("input, textarea, select")) return;
+      if (pdfOpen || shareOpen || confirmRemove || help || (e.target as HTMLElement).closest?.("input, textarea, select")) return;
       const files = [...(e.clipboardData?.files ?? [])];
       if (files.length) { e.preventDefault(); void addPhotos(fromFiles(files)).then((list) => list.forEach((a) => addPhoto(a))); }
       else if (clipboard.length) { e.preventDefault(); paste(clipboard, sheet.elements.some((x) => x.x === clipboard[0].x && x.y === clipboard[0].y) ? 40 : 0); }
@@ -436,12 +438,14 @@ export function EditorView() {
         <button className="zoomer ibtn wide" onClick={() => setZoom(1)} title="Vừa khung">{Math.round(zoom * 100)}%</button>
         <button className="zoomer ibtn" onClick={() => setZoom(clamp(zoom + 0.25, 0.4, 4))} aria-label="Phóng to">+</button>
         <div className="sep" />
+        <button className="tbtn" onClick={() => setShareOpen(true)} title="Chia sẻ cuốn sách lật được này cho người khác"><Icon n="share" /><span>Chia sẻ</span></button>
         <button className="tbtn" onClick={() => setPdfOpen(true)} title="Tải PDF để in hoặc chia sẻ"><Icon n="download" /><span>PDF</span></button>
         <button className="tbtn accent" onClick={open3D} title="Xem trang này trên cuốn sách 3D"><Icon n="flip" /><span>Sách 3D</span></button>
       </header>
 
       {help && <Help onClose={() => setHelp(false)} />}
       {pdfOpen && <PdfDialog onClose={() => setPdfOpen(false)} />}
+      {shareOpen && <ShareDialog onClose={() => setShareOpen(false)} />}
 
       <nav className="rail" aria-label="Trang và ảnh">
         <div className="tabs">

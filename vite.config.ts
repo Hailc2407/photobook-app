@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
-import { defineConfig, type Plugin } from "vite";
+import { fileURLToPath } from "node:url";
+import { build, defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 
 /**
@@ -37,10 +38,49 @@ e.respondWith(caches.open(C).then(async c=>{const h=await c.match(r);if(h)return
   },
 });
 
+/**
+ * The page a shared book is read with (src/viewer): one script and one stylesheet, which the Studio copies into every book it exports.
+ * It is the Studio's own reader with the parts that need this browser's database swapped for ones that read the book's files.
+ */
+const here = (p: string) => fileURLToPath(new URL(p, import.meta.url));
+const SWAP: Record<string, string> = Object.fromEntries([
+  ["store/db.ts", "viewer/db.ts"], ["store/useBook.ts", "viewer/useBook.ts"], ["store/heic.ts", "viewer/none.tsx"], ["print/PdfDialog.tsx", "viewer/none.tsx"], ["share/ShareDialog.tsx", "viewer/none.tsx"],
+].map(([a, b]) => [here(`./src/${a}`), here(`./src/${b}`)]));
+async function buildViewer(): Promise<Record<string, string>> {
+  const env = process.env.NODE_ENV;
+  process.env.NODE_ENV = "production";                                     // the dev server runs as "development", which React's production build cannot use
+  const out = await build({
+    configFile: false, logLevel: "warn", publicDir: false, base: "./",
+    plugins: [{
+      name: "swap", enforce: "pre",
+      async resolveId(id, from, o) { const r = from ? await this.resolve(id, from, { ...o, skipSelf: true }) : null; return r && SWAP[r.id] ? SWAP[r.id] : null; },
+    }, react()],
+    define: { __VIEWER__: "true", "process.env.NODE_ENV": '"production"' },
+    build: { write: false, target: "es2022", lib: { entry: here("./src/viewer/main.tsx"), formats: ["iife"], name: "PhotobookViewer", fileName: () => "viewer.js", cssFileName: "viewer" } },
+  }).finally(() => { process.env.NODE_ENV = env; });
+  const files: Record<string, string> = {};
+  for (const o of (Array.isArray(out) ? out : [out]) as { output: ({ type: "chunk"; fileName: string; code: string } | { type: "asset"; fileName: string; source: string | Uint8Array })[] }[])
+    for (const f of o.output) files[f.fileName] = f.type === "chunk" ? f.code : String(f.source);
+  return files;
+}
+let building: Promise<Record<string, string>> | null = null;
+const viewer = (): Plugin => ({
+  name: "viewer",
+  configureServer(server) {
+    server.middlewares.use((req, res, next) => {
+      const m = /^\/viewer\/(viewer\.(?:js|css))$/.exec((req.url ?? "").split("?")[0]);
+      if (!m) return next();
+      (building ??= buildViewer().finally(() => { building = null; })).then((f) => { res.setHeader("content-type", m[1].endsWith("js") ? "text/javascript" : "text/css"); res.end(f[m[1]]); }, next);
+    });
+  },
+  async generateBundle() { for (const [n, source] of Object.entries(await buildViewer())) this.emitFile({ type: "asset", fileName: `viewer/${n}`, source }); },
+});
+
 // base "./": the same build works at any address (…github.io/<any name>/) or from any folder
 export default defineConfig({
   base: "./",
-  plugins: [react(), lockdown(), offline()],
+  plugins: [react(), viewer(), lockdown(), offline()],
+  define: { __VIEWER__: "false" },
   server: { host: "127.0.0.1", port: 5190 },
   build: { target: "es2022", chunkSizeWarningLimit: 4000, assetsInlineLimit: 0 },
 });

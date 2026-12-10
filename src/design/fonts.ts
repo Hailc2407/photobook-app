@@ -1,55 +1,3 @@
-import "@fontsource/charm/400.css";
-import "@fontsource/charm/700.css";
-import "@fontsource/playpen-sans/400.css";
-import "@fontsource/playpen-sans/700.css";
-import "@fontsource/lobster/400.css";
-import "@fontsource/josefin-sans/300.css";
-import "@fontsource/josefin-sans/400.css";
-import "@fontsource/josefin-sans/600.css";
-import "@fontsource/yeseva-one/400.css";
-import "@fontsource/nunito/400.css";
-import "@fontsource/nunito/600.css";
-import "@fontsource/nunito/800.css";
-import "@fontsource/alfa-slab-one/400.css";
-import "@fontsource/prata/400.css";
-import "@fontsource/fraunces/300.css";
-import "@fontsource/fraunces/400.css";
-import "@fontsource/fraunces/600.css";
-import "@fontsource/fraunces/800.css";
-import "@fontsource/fraunces/300-italic.css";
-import "@fontsource/fraunces/400-italic.css";
-import "@fontsource/fraunces/600-italic.css";
-import "@fontsource/playfair-display/400.css";
-import "@fontsource/playfair-display/600.css";
-import "@fontsource/playfair-display/800.css";
-import "@fontsource/playfair-display/400-italic.css";
-import "@fontsource/lora/400.css";
-import "@fontsource/lora/600.css";
-import "@fontsource/lora/400-italic.css";
-import "@fontsource/cormorant-garamond/300.css";
-import "@fontsource/cormorant-garamond/400.css";
-import "@fontsource/cormorant-garamond/600.css";
-import "@fontsource/cormorant-garamond/400-italic.css";
-import "@fontsource/be-vietnam-pro/300.css";
-import "@fontsource/be-vietnam-pro/400.css";
-import "@fontsource/be-vietnam-pro/500.css";
-import "@fontsource/be-vietnam-pro/600.css";
-import "@fontsource/be-vietnam-pro/700.css";
-import "@fontsource/montserrat/300.css";
-import "@fontsource/montserrat/400.css";
-import "@fontsource/montserrat/600.css";
-import "@fontsource/montserrat/800.css";
-import "@fontsource/quicksand/400.css";
-import "@fontsource/quicksand/600.css";
-import "@fontsource/oswald/300.css";
-import "@fontsource/oswald/400.css";
-import "@fontsource/oswald/600.css";
-import "@fontsource/dancing-script/400.css";
-import "@fontsource/dancing-script/700.css";
-import "@fontsource/great-vibes/400.css";
-import "@fontsource/pacifico/400.css";
-import "@fontsource/patrick-hand/400.css";
-import "@fontsource/bungee/400.css";
 import type { FontRole } from "../data/types";
 import { entries, set } from "../store/db";
 
@@ -122,7 +70,7 @@ function missing(family: string): string {
   return Array.from(VIET).filter((ch) => ["serif", "sans-serif", "monospace", "cursive"].every((next) => Math.abs(w(ch, next) - alone(ch, next)) < 0.01)).join("");
 }
 
-async function register(name: string, data: Blob) {
+export async function register(name: string, data: Blob) {
   const face = new FontFace(name, await data.arrayBuffer());
   await face.load();
   document.fonts.add(face);

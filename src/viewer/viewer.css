@@ -1,0 +1,6 @@
+.door { min-height: 100vh; min-height: 100dvh; display: grid; align-content: center; justify-items: center; gap: 14px; padding: 24px; text-align: center; font: 400 16px/1.5 "Be Vietnam Pro", system-ui, sans-serif; background: #14110f; color: #f2ece2; }
+.door h1 { margin: 0; font: 500 26px/1.25 "Fraunces", Georgia, serif; }
+.door p { margin: 0; max-width: 420px; opacity: .8; } .door .bad { color: #ffb3a8; opacity: 1; }
+.door input { box-sizing: border-box; width: min(420px, 100%); padding: 12px 14px; border-radius: 10px; border: 1px solid rgba(255,255,255,.25); background: rgba(255,255,255,.07); color: inherit; font: inherit; }
+.door button { padding: 11px 26px; border: 0; border-radius: 22px; background: #b01e2b; color: #fff; font: 600 15px/1.2 inherit; font-family: inherit; cursor: pointer; }
+.door input:focus-visible, .door button:focus-visible { outline: 2px solid #f0c14b; outline-offset: 2px; }

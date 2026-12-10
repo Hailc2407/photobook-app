@@ -57,7 +57,8 @@ export interface EngineOptions {
   /** Interior spreads N (26 for a 50-page book with pastedowns): faces = 2N + 2, states = 0…N+1. */
   spreadCount: number;
   /** URL prefix of the paper textures folder (…/paper/). */
-  paperBase: string;
+  /** Address of a paper texture by name. */
+  paperUrl(name: string): string;
   stock?: string;
   /** Colour of the cloth spine. */
   spineColor?: string;
@@ -222,7 +223,7 @@ export function createBookEngine(opts: EngineOptions): BookEngine {
     if (repeat) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(repeat[0], repeat[1]); }
     return t;
   }
-  const paperUrl = (name: string) => `${opts.paperBase}${name}.webp`;
+  const paperUrl = opts.paperUrl;
 
   // One texture per face. It exists from the start (flat paper colour) and is replaced as the Design Engine renders.
   const FACES = 2 * N + 2;

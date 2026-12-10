@@ -55,3 +55,10 @@ npm run dev
 - Giải mã HEIC: [heic-to](https://github.com/hoppergee/heic-to) (LGPL-3.0), dùng nguyên bản, không sửa.
 - Phông chữ: các bộ Fontsource, giấy phép SIL Open Font License 1.1.
 - Vân giấy trong `public/paper` do `scripts/make-paper.py` của dự án này tạo ra.
+
+## Chia sẻ cuốn sách
+
+Nút **Chia sẻ** có hai cách:
+
+- **Gửi một tệp**: một tệp HTML chứa cả cuốn, mở bằng trình duyệt trên máy tính, không cần mạng.
+- **Đưa lên web**: một thư mục đã mã hoá để đặt lên GitHub Pages. Trên Mac, nhấp đúp `Dang sach len GitHub.command` (cần `gh auth login` một lần): chọn thư mục, chọn repo có sẵn hoặc tạo mới, rồi nhận link. Khoá chỉ nằm trong link, không lên GitHub.
