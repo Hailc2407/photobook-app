@@ -280,3 +280,12 @@
 .help { width: min(720px, 100%) !important; } .modal .help .body { overflow-y: auto; padding: 16px 20px 20px; } .help dl { margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 14px 28px; } .help dt { font-weight: 600; } .help dd { margin: 2px 0 0; opacity: .75; } .help h4 { margin: 20px 0 8px; font-size: 14px; } .help ul { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 6px 28px; } .help li { display: flex; gap: 12px; } .help kbd { min-width: 118px; font: 500 12px/1.6 "Be Vietnam Pro", sans-serif; color: #f0c14b; } .help li span { opacity: .8; }
 .editor + .toast { bottom: 62px; }
 @media (max-width: 900px) { .stage { grid-row: 2; } .hello { flex-wrap: wrap; } }
+
+/* narrow window: one column */
+@media (max-width: 900px) {
+  .rail { flex-direction: column; padding: 0; overflow: hidden; } .rail .tabs button { padding: 10px 6px 8px; }
+  .hello { display: none; } .pagelist { padding: 6px 10px 8px; align-items: flex-start; }
+  .ebar { gap: 5px; padding: 0 8px; } .ebar .sep, .ebar .zoomer, .ebar .spacer + .ibtn + .ibtn { display: none; }
+  .ebar .tbtn.accent { width: 34px; padding: 0; } .ebar .tbtn.accent span { display: none; }
+  .selbar .sb span { display: none; } .selbar .sb.font span { display: inline; max-width: 84px; } .selbar .sb { min-width: 30px; padding: 0 6px; } .selbar > i { margin: 0 2px; }
+}

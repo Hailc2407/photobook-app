@@ -432,9 +432,9 @@ export function EditorView() {
         <div className="spacer" />
         <button className="ibtn" onClick={() => setHelp(true)} title="Hướng dẫn và phím tắt" aria-label="Hướng dẫn"><Icon n="help" /></button>
         <button className="ibtn" aria-pressed={guides} onClick={() => setGuides(!guides)} title="Đường chỉ dẫn: gáy, vùng an toàn" aria-label="Đường chỉ dẫn"><Icon n="eye" /></button>
-        <button className="ibtn" onClick={() => setZoom(clamp(zoom - 0.25, 0.4, 4))} aria-label="Thu nhỏ">−</button>
-        <button className="ibtn wide" onClick={() => setZoom(1)} title="Vừa khung">{Math.round(zoom * 100)}%</button>
-        <button className="ibtn" onClick={() => setZoom(clamp(zoom + 0.25, 0.4, 4))} aria-label="Phóng to">+</button>
+        <button className="zoomer ibtn" onClick={() => setZoom(clamp(zoom - 0.25, 0.4, 4))} aria-label="Thu nhỏ">−</button>
+        <button className="zoomer ibtn wide" onClick={() => setZoom(1)} title="Vừa khung">{Math.round(zoom * 100)}%</button>
+        <button className="zoomer ibtn" onClick={() => setZoom(clamp(zoom + 0.25, 0.4, 4))} aria-label="Phóng to">+</button>
         <div className="sep" />
         <button className="tbtn" onClick={() => setPdfOpen(true)} title="Tải PDF để in hoặc chia sẻ"><Icon n="download" /><span>PDF</span></button>
         <button className="tbtn accent" onClick={open3D} title="Xem trang này trên cuốn sách 3D"><Icon n="flip" /><span>Sách 3D</span></button>
@@ -482,8 +482,8 @@ export function EditorView() {
               <g className="guides" pointerEvents="none">
                 {isSpread && <line x1={PAGE_W} y1={0} x2={PAGE_W} y2={PAGE_H} className="gutter" strokeWidth={1.5 / k} />}
                 {(isSpread ? [0, PAGE_W] : [0]).map((x0) => <rect key={x0} x={x0 + 50} y={50} width={PAGE_W - 100} height={PAGE_H - 100} className="safe" strokeWidth={1 / k} strokeDasharray={`${6 / k} ${6 / k}`} />)}
-                {isSpread && target.index === 0 && <text x={PAGE_W / 2} y={PAGE_H / 2} className="endlabel" fontSize={15 / k} fill={isDark(sheet.bg) ? "#fff" : "#000"}>Mặt trong bìa trước</text>}
-                {isSpread && target.index === book.spreads.length - 1 && <text x={PAGE_W * 1.5} y={PAGE_H / 2} className="endlabel" fontSize={15 / k} fill={isDark(sheet.bgRight ?? sheet.bg) ? "#fff" : "#000"}>Mặt trong bìa sau</text>}
+                {isSpread && target.index === 0 && !sheet.elements.some((e) => e.type === "image" && e.x < PAGE_W / 2) && <text x={PAGE_W / 2} y={PAGE_H / 2} className="endlabel" fontSize={15 / k} fill={isDark(sheet.bg) ? "#fff" : "#000"}>Mặt trong bìa trước</text>}
+                {isSpread && target.index === book.spreads.length - 1 && !sheet.elements.some((e) => e.type === "image" && e.x + e.w > PAGE_W * 1.5) && <text x={PAGE_W * 1.5} y={PAGE_H / 2} className="endlabel" fontSize={15 / k} fill={isDark(sheet.bgRight ?? sheet.bg) ? "#fff" : "#000"}>Mặt trong bìa sau</text>}
               </g>
             )}
             {hover && !ids.includes(hover) && !marquee && (() => { const h = sheet.elements.find((x) => x.id === hover); if (!h) return null; const b = boxOf(h); return <rect x={b.x} y={b.y} width={Math.abs(b.w)} height={Math.abs(b.h)} className="hover" strokeWidth={1.5 / k} pointerEvents="none" transform={h.rot ? `rotate(${h.rot} ${b.x + b.w / 2} ${b.y + b.h / 2})` : undefined} />; })()}
