@@ -14,3 +14,4 @@ html, body, #root { margin: 0; height: 100%; overflow: visible; background: var(
 @media (prefers-reduced-motion: reduce) { .spin { animation-duration: 2.4s; } }
 .toast { position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%); z-index: 9998; max-width: min(620px, calc(100vw - 32px)); padding: 12px 18px; border-radius: 10px; background: #f3eee4; color: #1b1815; font: 500 13.5px/1.45 "Be Vietnam Pro", system-ui, sans-serif; box-shadow: 0 12px 40px rgba(0,0,0,.5); cursor: pointer; }
 .filelike { cursor: pointer; }
+.toast button { all: unset; cursor: pointer; margin-left: 14px; font-weight: 600; color: #a3131f; text-decoration: underline; text-underline-offset: 3px; }

@@ -8,9 +8,10 @@ const ReaderView = lazy(() => import("./reader/ReaderView").then((m) => ({ defau
 
 function Notice() {
   const notice = useBook((s) => s.notice);
+  const fresh = useBook((s) => s.book === s.notice?.book);          // "Hoàn tác" must not undo something done later
   const [gone, setGone] = useState(0);
   useEffect(() => { if (!notice?.text) return; const t = setTimeout(() => setGone(notice.seq), Math.min(12000, 3500 + notice.text.length * 45)); return () => clearTimeout(t); }, [notice]);
-  return notice?.text && notice.seq !== gone ? <div className="toast" role="status" onClick={() => setGone(notice.seq)}>{notice.text}</div> : null;
+  return notice?.text && notice.seq !== gone ? <div className="toast" role="status" onClick={() => setGone(notice.seq)}>{notice.text}{notice.act && fresh && <button onClick={notice.act.run}>{notice.act.label}</button>}</div> : null;
 }
 
 /** #/  the shelf · #/new · #/b/<id> read · #/b/<id>/edit */

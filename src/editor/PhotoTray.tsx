@@ -13,7 +13,7 @@ export async function pickFolder(): Promise<FileSystemDirectoryHandle | null> {
   catch (e) { if (e instanceof DOMException && e.name === "AbortError") return null; throw e; }
 }
 
-export function PhotoTray({ onPick, replacing, onCancelReplace }: { onPick(a: Asset): void; replacing: boolean; onCancelReplace(): void }) {
+export function PhotoTray({ onPick, replacing, onCancelReplace, onHere, onNewPages }: { onPick(a: Asset): void; replacing: boolean; onCancelReplace(): void; onHere(list: Asset[]): void; onNewPages(list: Asset[]): void }) {
   const assets = useBook((s) => s.assets);
   const book = useBook((s) => s.book);
   const dirs = useBook((s) => s.dirs);
@@ -21,6 +21,8 @@ export function PhotoTray({ onPick, replacing, onCancelReplace }: { onPick(a: As
   const { addPhotos, addFolder, rescan, removePhotos, say } = useBook.getState();
   const [folder, setFolder] = useState<string>("*");
   const [show, setShow] = useState(PAGE);
+  /** Photos ticked for laying out together; null = not choosing. In the order they were ticked. */
+  const [ticked, setTicked] = useState<string[] | null>(null);
   const used = useMemo(() => usedIds(book), [book]);
   const all = useMemo(() => Object.values(assets).sort((a, b) => (a.date ?? "").localeCompare(b.date ?? "") || naturally(a.source, b.source)), [assets]);
   const folders = useMemo(() => [...new Set(all.map((a) => a.folder))].sort(naturally), [all]);
@@ -52,12 +54,23 @@ export function PhotoTray({ onPick, replacing, onCancelReplace }: { onPick(a: As
           {folders.length > 1 && folders.map((f) => <option key={f} value={f}>{f || "Ảnh lẻ"} ({all.filter((a) => a.folder === f).length})</option>)}
         </select></label>
       )}
+      {all.length > 0 && !replacing && (ticked
+        ? <div className="pickbar">
+            <b>{ticked.length ? `${ticked.length} ảnh đã chọn` : "Bấm vào các ảnh muốn dùng"}</b>
+            <div className="row">
+              <button className="ghost sm" disabled={!ticked.length} title="Dàn các ảnh này vào trang đang mở" onClick={() => { onHere(ticked.map((id) => assets[id]).filter(Boolean)); setTicked(null); }}>Vào trang này</button>
+              <button className="ghost sm" disabled={!ticked.length} title="Thêm trang mới cho các ảnh này" onClick={() => { onNewPages(ticked.map((id) => assets[id]).filter(Boolean)); setTicked(null); }}>Thành trang mới</button>
+              <button className="ghost sm" onClick={() => setTicked(list.every((a) => ticked.includes(a.id)) ? [] : list.map((a) => a.id))}>{list.every((a) => ticked.includes(a.id)) ? "Bỏ hết" : "Chọn hết"}</button>
+              <button className="ghost sm" onClick={() => setTicked(null)}>Xong</button>
+            </div>
+          </div>
+        : <button className="ghost" onClick={() => setTicked([])}><Icon n="check" size={15} /> Chọn nhiều</button>)}
       <div className="photos">
         {list.slice(0, show).map((a) => (
-          <button key={a.id} className="ph" draggable title={`${a.name}\nKéo vào trang, hoặc bấm để đặt lên trang đang mở`} data-used={used.has(a.id)}
-            onDragStart={(e) => { e.dataTransfer.setData("text/x-photo", a.id); e.dataTransfer.effectAllowed = "copy"; }} onClick={() => onPick(a)}>
+          <button key={a.id} className="ph" draggable title={`${a.name}\nKéo vào trang, hoặc bấm để đặt lên trang đang mở`} data-used={used.has(a.id)} data-tick={ticked?.includes(a.id)} aria-pressed={ticked ? ticked.includes(a.id) : undefined}
+            onDragStart={(e) => { e.dataTransfer.setData("text/x-photo", a.id); e.dataTransfer.effectAllowed = "copy"; }} onClick={() => (ticked && !replacing ? setTicked(ticked.includes(a.id) ? ticked.filter((x) => x !== a.id) : [...ticked, a.id]) : onPick(a))}>
             <Img url={a.variants.thumb.url} alt={a.name} loading="lazy" draggable={false} />
-            {used.has(a.id) && <i aria-label="Đã dùng"><Icon n="check" size={11} /></i>}
+            {ticked?.includes(a.id) && !replacing ? <i className="no">{ticked.indexOf(a.id) + 1}</i> : used.has(a.id) && <i aria-label="Đã dùng"><Icon n="check" size={11} /></i>}
           </button>
         ))}
       </div>

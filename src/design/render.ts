@@ -7,7 +7,7 @@
  */
 import type { Asset, Blend, Crop, Element, ImageEl, Mask, Sheet, ShapeEl, TextEl } from "../data/types";
 import { PAGE_W } from "../data/types";
-import { ensureFont, fontShorthand } from "./fonts";
+import { ensureFont, fontShorthand, spoken } from "./fonts";
 import { adjusted } from "./adjust";
 import { PATHS, type PathOp } from "./paths";
 import { images, origUrl, pickVariant, sourceUrl, type Pixmap } from "./images";
@@ -37,14 +37,18 @@ const BLEND: Record<Blend, GlobalCompositeOperation> = {
 let _m: CanvasRenderingContext2D | null = null;
 const mctx = () => (_m ||= document.createElement("canvas").getContext("2d")!);
 
+const cutter = typeof Intl !== "undefined" && "Segmenter" in Intl ? new Intl.Segmenter("vi", { granularity: "grapheme" }) : null;
+/** Letters as a reader counts them: a letter and its accents are one. */
+const letters = (s: string): string[] => (cutter ? Array.from(cutter.segment(s), (x) => x.segment) : Array.from(s));
+
 export interface TextLayout { lines: { text: string; x: number; y: number; w: number }[]; w: number; h: number; lineH: number }
 
 export function layoutText(el: TextEl): TextLayout {
   const ctx = mctx();
   ctx.font = fontShorthand(el.font, el.size, el.weight, el.italic);
   const track = (el.track ?? 0) * el.size;
-  const raw = el.upper ? el.text.toUpperCase() : el.text;
-  const width = (s: string) => ctx.measureText(s).width + track * Math.max(0, Array.from(s).length - 1);
+  const raw = spoken(el.text, el.upper);
+  const width = (s: string) => ctx.measureText(s).width + track * Math.max(0, letters(s).length - 1);
   const rows: string[] = [];
   for (const para of raw.split("\n")) {
     if (!para) { rows.push(""); continue; }
@@ -80,13 +84,28 @@ function drawText(ctx: CanvasRenderingContext2D, el: TextEl) {
       return;
     }
     let cx = x;
-    for (const ch of Array.from(s)) {
+    for (const ch of letters(s)) {
       if (el.outline) { ctx.strokeStyle = el.outline.color; ctx.lineWidth = el.outline.w; ctx.strokeText(ch, cx, y); }
       else { ctx.fillStyle = el.color; ctx.fillText(ch, cx, y); }
       cx += ctx.measureText(ch).width + track;
     }
   };
+  if (el.plate && lay.lines.some((l) => l.text)) {
+    const p = plateRect(el, lay);
+    ctx.save(); ctx.fillStyle = el.plate.color; ctx.beginPath(); roundRectPath(ctx, p.x, p.y, p.w, p.h, el.plate.r); ctx.fill(); ctx.restore();
+  }
+  if (el.shadow) {
+    const k = pxScale(ctx);
+    ctx.shadowColor = el.shadow.color; ctx.shadowBlur = el.shadow.blur * k; ctx.shadowOffsetX = el.shadow.dx * k; ctx.shadowOffsetY = el.shadow.dy * k;
+  }
   for (const l of lay.lines) paint(l.text, l.x, l.y);
+}
+
+/** The coloured patch behind a piece of text. */
+export function plateRect(el: TextEl, lay = layoutText(el)): Rect {
+  const xs = lay.lines.flatMap((l) => (l.text ? [l.x, l.x + l.w] : [])), px = el.size * 0.45, py = el.size * 0.22;
+  const x = Math.min(...xs) - px;
+  return { x, y: el.y - py, w: Math.max(...xs) + px - x, h: lay.h + 2 * py };
 }
 
 /* ───────────── shapes & masks ───────────── */
@@ -253,11 +272,13 @@ const pxScale = (ctx: CanvasRenderingContext2D) => { const t = ctx.getTransform(
 
 /* ───────────── element dispatch ───────────── */
 
+/** Height an element really has (a text's follows from its words). */
+export const heightOf = (e: Element): number => (e.type === "text" ? Math.max(layoutText(e).h, e.size) : e.h);
 export const elementRect = (e: Element): Rect => ({ x: e.x, y: e.y, w: e.w, h: e.h });
 
 /** Conservative bounds (rotation included) for culling. */
 function bounds(e: Element): Rect {
-  const r = e.type === "text" ? { x: e.x, y: e.y, w: e.w, h: layoutText(e).h } : elementRect(e);
+  const r = e.type === "text" ? (e.plate ? plateRect(e) : { x: e.x, y: e.y, w: e.w, h: layoutText(e).h }) : elementRect(e);
   const pad = e.rot ? Math.hypot(r.w, r.h) / 2 : 0;
   const cx = r.x + r.w / 2, cy = r.y + r.h / 2;
   return pad ? { x: cx - pad, y: cy - pad, w: pad * 2, h: pad * 2 } : r;
@@ -277,7 +298,7 @@ export async function prepare(job: Job): Promise<void> {
   const els = visible(job.sheet, job.region);
   const jobs: Promise<unknown>[] = [];
   for (const e of els) {
-    if (e.type === "text") jobs.push(ensureFont(e.font, e.weight, e.italic, e.upper ? e.text.toUpperCase() : e.text));
+    if (e.type === "text") jobs.push(ensureFont(e.font, e.weight, e.italic, spoken(e.text, e.upper)));
     if (e.type === "image") {
       const a = job.assets[e.asset];
       if (a) jobs.push(images.load(imageNeed(e, a, job.px, job.detail)));
@@ -308,7 +329,7 @@ export function draw(ctx: CanvasRenderingContext2D, job: Job): number {
     ctx.globalAlpha = e.opacity ?? 1;
     ctx.globalCompositeOperation = BLEND[e.blend ?? "normal"];
     if (e.rot) {
-      const cx = e.x + e.w / 2, cy = e.y + e.h / 2;
+      const cx = e.x + e.w / 2, cy = e.y + heightOf(e) / 2;
       ctx.translate(cx, cy); ctx.rotate((e.rot * Math.PI) / 180); ctx.translate(-cx, -cy);
     }
     if (e.type === "text") drawText(ctx, e);

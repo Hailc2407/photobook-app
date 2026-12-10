@@ -44,14 +44,16 @@ interface State {
   save: "saved" | "saving" | "error";
   dirs: PhotoDir[];
   importing: Importing | null;
-  notice: { text: string; seq: number } | null;
+  notice: { text: string; seq: number; book: Book; act?: { label: string; run(): void } } | null;
   /* actions */
-  say(text: string): void;
+  say(text: string, act?: { label: string; run(): void }): void;
   setMode(m: "read" | "edit"): void;
   setReaderState(k: number): void;
   select(sel: Selection | null): void;
   commit(mutate: (draft: Book) => void, touched: { spreads?: number[]; cover?: boolean; all?: boolean }, coalesceKey?: string): void;
   patchElement(t: Target, id: string, patch: Partial<Element>, coalesceKey?: string): void;
+  /** Change several elements as one step. */
+  patchMany(t: Target, patches: Record<string, Partial<Element>>, coalesceKey?: string): void;
   addElement(t: Target, el: Element): void;
   removeElements(t: Target, ids: string[]): void;
   undo(): void; redo(): void;
@@ -113,7 +115,7 @@ export const useBook = create<State>((set, get) => ({
   mode: "edit", readerState: 0, selection: null, past: [], future: [], versions: [],
   save: "saved", dirs: [], importing: null, notice: null,
 
-  say(text) { set({ notice: { text, seq: ++noticeSeq } }); },
+  say(text, act) { set({ notice: { text, act, book: get().book, seq: ++noticeSeq } }); },
   setMode(m) {
     const { projectId } = get();
     set({ mode: m, selection: null });
@@ -140,6 +142,9 @@ export const useBook = create<State>((set, get) => ({
   },
   patchElement(t, id, patch, coalesceKey) {
     get().commit((b) => { const el = sheetOf(b, t).elements.find((e) => e.id === id); if (el) Object.assign(el, patch); }, touch(t), coalesceKey ?? `p:${id}`);
+  },
+  patchMany(t, patches, key) {
+    get().commit((b) => { for (const e of sheetOf(b, t).elements) if (patches[e.id]) Object.assign(e, patches[e.id]); }, touch(t), key);
   },
   addElement(t, el) { get().commit((b) => { sheetOf(b, t).elements.push(el); }, touch(t)); },
   removeElements(t, ids) {

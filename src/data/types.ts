@@ -98,6 +98,9 @@ export interface TextEl extends ElementBase {
   upper?: boolean;
   /** Hollow lettering: stroke only. */
   outline?: { color: string; w: number };
+  shadow?: Shadow;
+  /** A patch of colour behind the words. */
+  plate?: { color: string; r: number };
   /** True when the wording is a suggestion or a blank the owner should fill in. */
   placeholder?: boolean;
 }

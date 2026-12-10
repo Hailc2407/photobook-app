@@ -10,7 +10,7 @@ import { FORMATS } from "./formats";
 import type { Asset } from "../data/types";
 import "./home.css";
 
-const leaf = (f: string) => f.split("/").pop() || "";
+const leaf = (f: string) => f.normalize("NFC").split("/").pop() || "";
 const clampMm = (v: number) => Math.min(500, Math.max(80, v || 200));
 
 export function NewBook() {
@@ -40,7 +40,7 @@ export function NewBook() {
     if (newDirs.length) setDirs((cur) => [...cur.filter((d) => !newDirs.some((n) => n.name === d.name)), ...newDirs]);
     if (!list.length) say("Không thấy ảnh nào ở đó.");
     const from = newDirs[0]?.name ?? list[0]?.folder.split("/")[0];
-    if (!title && from) setTitle(from);
+    if (!title && from) setTitle(from.normalize("NFC"));
   };
   const takeDirs = async (picked: FileSystemDirectoryHandle[]) => {
     const known = [...dirs];
@@ -60,7 +60,7 @@ export function NewBook() {
   };
 
   const make = async () => {
-    const id = newProjectId(), name = title.trim() || "Photobook của tôi";
+    const id = newProjectId(), name = title.normalize("NFC").trim() || "Photobook của tôi";
     let r: Awaited<ReturnType<typeof importAll>> = { assets: [], failed: [] };
     if (photos.length) {
       r = await importAll(photos, setProgress);

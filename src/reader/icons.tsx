@@ -36,6 +36,16 @@ const P: Record<string, string> = {
   flip: "M9 5L4 12l5 7M15 5l5 7-5 7",
   thread: "M3 17c4-8 7 4 11-3s5-6 7-8",
   minus: "M5 12h14",
+  crop: "M6 2v16h16M2 6h16v16",
+  swap: "M4 8h14l-4-4M20 16H6l4 4",
+  bg: "M3 4h18v16H3zM3 20L21 4M3 13l9-9M12 20l9-9",
+  more: "M5 12h.01M12 12h.01M19 12h.01",
+  help: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM9.3 9.3a2.8 2.8 0 1 1 3.9 2.6c-.8.4-1.2.9-1.2 1.8M12 17h.01",
+  alL: "M4 4v16M8 7h12M8 17h7", alC: "M12 4v16M6 8h12M8 16h8", alR: "M20 4v16M4 7h12M9 17h7",
+  alT: "M4 4h16M7 8v12M17 8v7", alM: "M4 12h16M8 6v12M16 8v8", alB: "M4 20h16M7 4v12M17 9v7",
+  dsX: "M4 4v16M20 4v16M10 8h4v8h-4z", dsY: "M4 4h16M4 20h16M8 10h8v4H8z",
+  unlock: "M7 11V8a5 5 0 0 1 9.5-2M5 11h14v9H5z",
+  tleft: "M4 6h16M4 11h10M4 16h14M4 21h8", tcenter: "M4 6h16M7 11h10M5 16h14M8 21h8", tright: "M4 6h16M10 11h10M6 16h14M12 21h8",
   angle: "M4 19h17M4 19L17 5.5M10.5 19a6.5 6.5 0 0 0-2-4.6",
 };
 

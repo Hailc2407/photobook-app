@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import type { Adjust, Asset, Book, Element, ImageEl, Mask, ShapeEl, TextEl } from "../data/types";
 import { PAGE_W } from "../data/types";
 import { sheetOf, useBook, usedIds, type Target } from "../store/useBook";
@@ -7,10 +7,12 @@ import { SheetCanvas } from "../reader/SpreadCanvas";
 import { reviewBook, reviewContrast, type Issue } from "../design/critic";
 import { reformat, suggestions } from "../design/auto";
 import { PRESETS, isNeutral } from "../design/adjust";
-import { FONTS, addUserFont, ensureFont, fontInfo, nearWeight } from "../design/fonts";
+import { fontInfo, nearWeight } from "../design/fonts";
 import { STYLES, restyle } from "../design/styles";
 import { mergeChapter, splitChapter } from "../store/pages";
-import { newId, reorderZ } from "./ops";
+import { reorderZ } from "./ops";
+import { FontPicker } from "./FontPicker";
+import type { BarActions } from "./SelBar";
 import { printGeometry } from "../print/spec";
 import { FORMATS } from "../home/formats";
 import { downloadPack } from "../home/pack";
@@ -46,6 +48,12 @@ function Slide({ label, value, min, max, step = 0.02, show, onChange }: { label:
   return <label className="rng"><span>{label}</span><input type="range" min={min} max={max} step={step} value={value} onChange={(e) => onChange(parseFloat(e.target.value))} onDoubleClick={() => onChange(min < 0 ? 0 : min)} /><em>{show ?? Math.round(value * 100)}</em></label>;
 }
 
+/** A part of the panel that folds away. Whether it is open is remembered while the editor is in use. */
+const openSecs = new Map<string, boolean>();
+function Sec({ name, start = true, children }: { name: string; start?: boolean; children: ReactNode }) {
+  return <details className="sec" open={openSecs.get(name) ?? start} onToggle={(e) => openSecs.set(name, e.currentTarget.open)}><summary>{name}</summary><div>{children}</div></details>;
+}
+
 /** Small previews of every filter on the photo itself. */
 function Filters({ el, asset, onPick }: { el: ImageEl; asset: Asset; onPick(a: Adjust | undefined): void }) {
   const assets = { [asset.id]: asset };
@@ -65,30 +73,28 @@ function FilterThumb({ el, adjust, assets }: { el: ImageEl; adjust?: Adjust; ass
   return <div className="fthumb"><SheetCanvas sheet={sheet} regionW={PAGE_W} assets={assets} width={58} dpr={1.5} /></div>;
 }
 
-export function Inspector({ target, onReplace, onCrop, cropping, signal, jump }: {
-  target: Target; onReplace(id: string): void; onCrop(id: string): void; cropping: boolean; signal: number; jump(t: Target, id?: string): void;
+export function Inspector({ target, onReplace, onCrop, cropping, jump, act }: {
+  target: Target; onReplace(id: string): void; onCrop(id: string): void; cropping: boolean; act: BarActions; jump(t: Target, id?: string): void;
 }) {
   const book = useBook((s) => s.book);
   const assets = useBook((s) => s.assets);
   const selection = useBook((s) => s.selection);
   const versions = useBook((s) => s.versions);
-  const { select, patchElement: patch, commit, removeElements: remove, saveVersion, restoreVersion, deleteVersion, replaceBook, say } = useBook.getState();
+  const { select, patchElement: patch, commit, saveVersion, restoreVersion, deleteVersion, replaceBook, say } = useBook.getState();
   const [tab, setTab] = useState<Tab>("props");
   const [vname, setVname] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
-  const [, fontTick] = useState(0);
   const t: Target = target;
   const sheet = sheetOf(book, target);
-  const sid = selection && JSON.stringify(selection.target) === JSON.stringify(target) ? selection.ids[0] : undefined;
+  const ids = selection && JSON.stringify(selection.target) === JSON.stringify(target) ? selection.ids.filter((id) => sheet.elements.some((e) => e.id === id)) : [];
+  const many = ids.length > 1, sid = ids.length === 1 ? ids[0] : undefined;
   const el = sheet.elements.find((e) => e.id === sid);
   const palette = useMemo(() => [...new Set(Object.values(book.style.palette).map((c) => c.toUpperCase()))], [book.style]);
-  const textArea = useRef<HTMLTextAreaElement>(null);
   const isSpread = t.kind === "spread";
 
   const touched = t.kind === "spread" ? { spreads: [t.index] } : { cover: true };
 
-  useEffect(() => { if (signal && el?.type === "text") { setTab("props"); setTimeout(() => { textArea.current?.focus(); textArea.current?.select(); }, 30); } }, [signal]);
-  useEffect(() => { if (sid && tab === "assist") setTab("props"); }, [sid]);
+  useEffect(() => { if (ids.length && (tab === "assist" || tab === "book")) setTab("props"); }, [ids.join()]);
 
   const up = (p: Partial<Element>, key?: string) => el && patch(t, el.id, p, key ?? `i:${el.id}:${Object.keys(p).join()}`);
 
@@ -137,13 +143,25 @@ export function Inspector({ target, onReplace, onCrop, cropping, signal, jump }:
     <aside className="inspector" aria-label="Thuộc tính">
       <div className="tabs">
         {(["props", "layers", "assist", "book"] as Tab[]).map((k) => (
-          <button key={k} data-on={tab === k} onClick={() => setTab(k)}>{{ props: el ? { image: "Ảnh", text: "Chữ", shape: "Hình" }[el.type] : "Trang", layers: "Lớp", assist: "Bố cục", book: "Sách" }[k]}</button>
+          <button key={k} data-on={tab === k} onClick={() => setTab(k)}>{{ props: many ? `${ids.length} mục` : el ? { image: "Ảnh", text: "Chữ", shape: "Hình" }[el.type] : "Trang", layers: "Lớp", assist: "Bố cục", book: "Sách" }[k]}</button>
         ))}
       </div>
 
-      {tab === "props" && !el && (
+      {tab === "props" && many && (
+        <div className="pane">
+          <h4>{ids.length} mục đang chọn</h4>
+          <p className="tiny">Kéo để dời tất cả cùng lúc, hoặc dùng các nút dưới đây.</p>
+          <h5>Canh thẳng</h5>
+          <div className="btnrow">{([["alL", "left", "Mép trái"], ["alC", "center", "Giữa ngang"], ["alR", "right", "Mép phải"], ["alT", "top", "Mép trên"], ["alM", "middle", "Giữa dọc"], ["alB", "bottom", "Mép dưới"]] as const).map(([n, a, l]) => <button key={a} className="ibtn sm" title={l} aria-label={l} onClick={() => act.align(a)}><Icon n={n} size={15} /></button>)}</div>
+          {ids.length > 2 && <div className="row"><button className="ghost sm" onClick={() => act.align("spreadX")}><Icon n="dsX" size={15} /> Chia đều ngang</button><button className="ghost sm" onClick={() => act.align("spreadY")}><Icon n="dsY" size={15} /> Chia đều dọc</button></div>}
+          <div className="row"><button className="ghost" onClick={act.duplicate}><Icon n="copy" size={15} /> Nhân bản</button><button className="ghost danger" onClick={act.remove}><Icon n="trash" size={15} /> Xoá</button></div>
+        </div>
+      )}
+
+      {tab === "props" && !el && !many && (
         <div className="pane">
           <h4>{isSpread ? "Trang đang mở" : t.side === "front" ? "Bìa trước" : "Bìa sau"}</h4>
+          {isSpread && sheet.elements.some((e) => e.type === "image") && <button className="ghost" onClick={() => setTab("assist")}><Icon n="grid" size={15} /> Đổi bố cục trang này</button>}
           <Color label={isSpread ? "Nền trang trái" : "Màu nền"} value={sheet.bg} palette={palette} onChange={(v) => commit((b) => { sheetOf(b, t).bg = v; if (isSpread && sheet.bgRight === undefined) sheetOf(b, t).bgRight = sheet.bg; }, touched, `bg:${JSON.stringify(t)}`)} />
           {isSpread && <Color label="Nền trang phải" value={sheet.bgRight ?? sheet.bg} palette={palette} onChange={(v) => commit((b) => { sheetOf(b, t).bgRight = v; }, touched, `bgR:${JSON.stringify(t)}`)} />}
           {isSpread && theme && (
@@ -159,7 +177,7 @@ export function Inspector({ target, onReplace, onCrop, cropping, signal, jump }:
             </>
           )}
           <h5>Mẹo</h5>
-          <p className="tiny">Kéo ảnh từ cột trái vào trang. Thả lên một ảnh để thay. Nhấp đúp vào ảnh để cắt khung, vào chữ để sửa. Ctrl/⌘+C, V để chép sang trang khác.</p>
+          <p className="tiny">Kéo ảnh từ cột trái vào trang, thả lên một ảnh để thay. Nhấp đúp vào ảnh để cắt khung, vào chữ để sửa. Giữ Shift để chọn nhiều thứ.</p>
         </div>
       )}
 
@@ -168,8 +186,8 @@ export function Inspector({ target, onReplace, onCrop, cropping, signal, jump }:
           <div className="btnrow">
             <ZBtn dir="front" label="Đưa lên trên cùng" icon="front" /><ZBtn dir="up" label="Lên một lớp" icon="up" /><ZBtn dir="down" label="Xuống một lớp" icon="down" /><ZBtn dir="back" label="Đưa xuống dưới cùng" icon="layers" />
             <button className="ibtn sm" aria-pressed={!!el.locked} title="Khoá vị trí" aria-label="Khoá" onClick={() => up({ locked: !el.locked })}><Icon n="lock" size={15} /></button>
-            <button className="ibtn sm" title="Nhân bản (Ctrl/⌘+D)" aria-label="Nhân bản" onClick={() => { const c = { ...structuredClone(el), id: newId(el.type[0]), x: el.x + 40, y: el.y + 40, z: Math.max(...sheet.elements.map((e) => e.z)) + 1 } as Element; commit((b) => { sheetOf(b, t).elements.push(c); }, touched); select({ target: t, ids: [c.id] }); }}><Icon n="copy" size={15} /></button>
-            <button className="ibtn sm danger" title="Xoá (Delete)" aria-label="Xoá" onClick={() => remove(t, [el.id])}><Icon n="trash" size={15} /></button>
+            <button className="ibtn sm" title="Nhân bản (Ctrl/⌘+D)" aria-label="Nhân bản" onClick={act.duplicate}><Icon n="copy" size={15} /></button>
+            <button className="ibtn sm danger" title="Xoá (Delete)" aria-label="Xoá" onClick={act.remove}><Icon n="trash" size={15} /></button>
           </div>
 
           {el.type === "image" && (() => {
@@ -190,8 +208,10 @@ export function Inspector({ target, onReplace, onCrop, cropping, signal, jump }:
                   {isSpread && <button className="ghost sm" onClick={() => up({ x: 0, y: 0, w: 2 * PAGE_W, h: book.page.h, rot: undefined })}>Tràn hai trang</button>}
                   {a && <button className="ghost sm" onClick={() => up({ h: Math.round((el.w * a.h) / a.w), crop: { fx: 0.5, fy: 0.5, zoom: 1 } })}>Hiện trọn ảnh</button>}
                 </div>
-                <h5>Bộ lọc</h5>
+                <Sec name="Bộ lọc">
                 {a && <Filters el={el} asset={a} onPick={(x) => up({ adjust: x })} />}
+                </Sec>
+                <Sec name="Sáng, màu" start={false}>
                 <Slide label="Sáng" value={adj.light ?? 0} min={-1} max={1} onChange={(v) => setAdj({ light: v })} />
                 <Slide label="Tương phản" value={adj.contrast ?? 0} min={-1} max={1} onChange={(v) => setAdj({ contrast: v })} />
                 <Slide label="Màu sắc" value={adj.color ?? 0} min={-1} max={1} onChange={(v) => setAdj({ color: v })} />
@@ -200,7 +220,8 @@ export function Inspector({ target, onReplace, onCrop, cropping, signal, jump }:
                 <Slide label="Tối góc" value={adj.vignette ?? 0} min={0} max={1} onChange={(v) => setAdj({ vignette: v })} />
                 <div className="row"><button className="ghost sm" disabled={!el.adjust} onClick={() => up({ adjust: undefined })}>Về ảnh gốc</button>
                   <button className="ghost sm" onClick={() => commit((b) => { sheetOf(b, t).elements.forEach((e) => { if (e.type === "image") e.adjust = el.adjust; }); }, touched)}>Áp dụng cho cả trang</button></div>
-                <h5>Khung</h5>
+                </Sec>
+                <Sec name="Khung, viền" start={false}>
                 <div className="chips">{MASKS.map((m) => <button key={m.label} data-on={(el.mask?.kind ?? "rect") === m.mask.kind} onClick={() => up({ mask: m.mask.kind === "rect" ? undefined : m.mask })}>{m.label}</button>)}</div>
                 {el.mask?.kind === "round" && <Slide label="Bo góc" value={el.mask.r} min={0} max={400} step={4} show={String(el.mask.r)} onChange={(v) => up({ mask: { kind: "round", r: v } }, `r:${el.id}`)} />}
                 <Slide label="Viền" value={el.border?.w ?? 0} min={0} max={60} step={1} show={String(el.border?.w ?? 0)} onChange={(v) => up({ border: v ? { color: el.border?.color ?? "#FFFFFF", w: v } : undefined }, `bd:${el.id}`)} />
@@ -208,21 +229,18 @@ export function Inspector({ target, onReplace, onCrop, cropping, signal, jump }:
                 <label className="chk"><input type="checkbox" checked={!!el.shadow} onChange={(e) => up({ shadow: e.target.checked ? { blur: 46, dx: 0, dy: 16, color: "rgba(8,10,20,.42)" } : undefined })} /> Bóng đổ</label>
                 <Slide label="Phủ màu" value={el.tint?.amount ?? 0} min={0} max={1} onChange={(v) => up({ tint: v > 0 ? { color: el.tint?.color ?? book.style.accent, amount: v } : undefined }, `tint:${el.id}`)} />
                 {el.tint && <Color label="Màu phủ" value={el.tint.color} palette={palette} onChange={(v) => up({ tint: { ...el.tint!, color: v } })} />}
+                </Sec>
               </>
             );
           })()}
 
           {el.type === "text" && (() => {
             const tx = el as TextEl, info = fontInfo(tx.font);
-            const fonts = FONTS.map((f) => f.id), cur = info.id;
             return (
               <>
-                <textarea ref={textArea} rows={3} aria-label="Nội dung chữ" value={tx.text} onChange={(e) => up({ text: e.target.value }, `txt:${tx.id}`)} />
-                <label className="sel"><span>Phông chữ</span>
-                  <select value={cur} style={{ fontFamily: info.css }} onChange={(e) => { const f = e.target.value; void ensureFont(f, nearWeight(f, tx.weight), tx.italic, tx.text).then(() => up({ font: f, weight: nearWeight(f, tx.weight) })); }}>
-                    {fonts.map((id) => { const f = fontInfo(id); return <option key={id} value={id}>{f.name} · {f.hint}</option>; })}
-                  </select></label>
-                <label className="ghost sm filelike"><Icon n="upload" size={14} /> Thêm phông của bạn (.ttf, .otf, .woff2)<input type="file" hidden accept=".ttf,.otf,.woff,.woff2" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void addUserFont(f).then((id) => { fontTick((n) => n + 1); up({ font: id, weight: 400 }); }, () => say("Tệp này không phải phông chữ dùng được.")); }} /></label>
+                <textarea rows={3} aria-label="Nội dung chữ" value={tx.text} onChange={(e) => up({ text: e.target.value }, `txt:${tx.id}`)} />
+                <div className="sel"><span>Phông chữ</span><FontPicker el={tx} onPick={(p) => up(p as Partial<Element>)} /></div>
+                {info.lacks && <p className="tiny warn">Phông này thiếu {info.lacks.length} chữ có dấu: {[...info.lacks].slice(0, 12).join(" ")}{info.lacks.length > 12 ? "…" : ""}. Các chữ đó hiện bằng phông khác.</p>}
                 <div className="grid2">
                   <Num label="Cỡ chữ" value={tx.size} min={8} step={2} onChange={(v) => up({ size: v })} />
                   <label className="sel"><span>Độ đậm</span><select value={nearWeight(tx.font, tx.weight)} onChange={(e) => up({ weight: parseInt(e.target.value, 10) })}>{info.weights.map((w) => <option key={w} value={w}>{{ 300: "Mảnh", 400: "Thường", 500: "Vừa", 600: "Đậm vừa", 700: "Đậm", 800: "Rất đậm" }[w] ?? w}</option>)}</select></label>
@@ -235,6 +253,15 @@ export function Inspector({ target, onReplace, onCrop, cropping, signal, jump }:
                   <button data-on={!!tx.outline} onClick={() => up(!tx.outline ? { outline: { color: tx.color, w: 3 }, color: "transparent" } : { outline: undefined, color: tx.outline.color })}>Chữ rỗng</button></div>
                 {!tx.outline ? <Color label="Màu chữ" value={tx.color} palette={palette} onChange={(v) => up({ color: v })} />
                   : <><Color label="Màu nét" value={tx.outline.color} palette={palette} onChange={(v) => up({ outline: { ...tx.outline!, color: v } })} /><Slide label="Độ dày nét" value={tx.outline.w} min={1} max={14} step={0.5} show={String(tx.outline.w)} onChange={(v) => up({ outline: { ...tx.outline!, w: v } })} /></>}
+                <Sec name="Cho chữ nổi trên ảnh" start={!!(tx.shadow || tx.plate)}>
+                  <div className="chips">
+                    <button data-on={!tx.shadow && !tx.plate} onClick={() => up({ shadow: undefined, plate: undefined })}>Không</button>
+                    <button data-on={!!tx.shadow} onClick={() => up({ shadow: tx.shadow ? undefined : { blur: Math.round(tx.size * 0.28), dx: 0, dy: Math.round(tx.size * 0.05), color: "rgba(0,0,0,.6)" } })}>Bóng mờ</button>
+                    <button data-on={!!tx.plate} onClick={() => up({ plate: tx.plate ? undefined : { color: book.style.paper, r: 8 } })}>Nền màu</button>
+                  </div>
+                  {tx.plate && <><Color label="Màu nền chữ" value={tx.plate.color} palette={palette} onChange={(v) => up({ plate: { ...tx.plate!, color: v } })} />
+                    <Slide label="Bo góc" value={tx.plate.r} min={0} max={80} step={2} show={String(tx.plate.r)} onChange={(v) => up({ plate: { ...tx.plate!, r: v } })} /></>}
+                </Sec>
               </>
             );
           })()}
@@ -251,14 +278,15 @@ export function Inspector({ target, onReplace, onCrop, cropping, signal, jump }:
             );
           })()}
 
-          <h5>Vị trí</h5>
-          <Slide label="Độ đậm" value={el.opacity ?? 1} min={0} max={1} show={`${Math.round((el.opacity ?? 1) * 100)}%`} onChange={(v) => up({ opacity: v >= 1 ? undefined : v })} />
+          <Sec name="Vị trí, độ trong" start={false}>
+          <Slide label="Độ hiện" value={el.opacity ?? 1} min={0} max={1} show={`${Math.round((el.opacity ?? 1) * 100)}%`} onChange={(v) => up({ opacity: v >= 1 ? undefined : v })} />
           <div className="grid2">
             <Num label="X" value={el.x} onChange={(v) => up({ x: v })} /><Num label="Y" value={el.y} onChange={(v) => up({ y: v })} />
             <Num label={el.type === "shape" && el.shape === "line" ? "Dài X" : "Rộng"} value={el.w} onChange={(v) => up({ w: v })} />{el.type !== "text" && <Num label={el.type === "shape" && el.shape === "line" ? "Dài Y" : "Cao"} value={el.h} onChange={(v) => up({ h: v })} />}
             <Num label="Xoay" value={el.rot ?? 0} unit="°" onChange={(v) => up({ rot: v || undefined })} />
           </div>
           <label className="sel"><span>Hoà trộn với phần bên dưới</span><select value={el.blend ?? "normal"} onChange={(e) => up({ blend: e.target.value === "normal" ? undefined : e.target.value as Element["blend"] })}>{BLENDS.map(([v, n]) => <option key={v} value={v}>{n}</option>)}</select></label>
+          </Sec>
         </div>
       )}
 
@@ -267,7 +295,7 @@ export function Inspector({ target, onReplace, onCrop, cropping, signal, jump }:
           <h4>Lớp trên trang này</h4>
           {!sheet.elements.length && <p className="tiny">Trang chưa có gì.</p>}
           {[...sheet.elements].sort((a, b) => b.z - a.z).map((e) => (
-            <button key={e.id} className="layer" data-on={e.id === sid} onClick={() => select({ target: t, ids: [e.id] })}>
+            <button key={e.id} className="layer" data-on={ids.includes(e.id)} onClick={(ev) => select({ target: t, ids: ev.shiftKey || ev.metaKey || ev.ctrlKey ? (ids.includes(e.id) ? ids.filter((x) => x !== e.id) : [...ids, e.id]) : [e.id] })}>
               <Icon n={e.type === "image" ? "image" : e.type === "text" ? "text" : "shape"} size={15} />
               <span>{e.type === "text" ? e.text.slice(0, 26) || "Chữ trống" : e.label || "Hình"}</span>
               {e.locked && <Icon n="lock" size={13} />}

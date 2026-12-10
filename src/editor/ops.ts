@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { get as idbGet } from "../store/db";
 import type { Asset, Element, ImageEl, ShapeEl, TextEl } from "../data/types";
 import { assetUrl } from "../design/images";
+import type { Rect } from "../design/render";
+import { outerBox, unionBox } from "./geometry";
 
 export const newId = (p: string) => `${p}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
 
@@ -44,3 +46,29 @@ export function useImageSrc(url: string | undefined): string | undefined {
   }, [url]);
   return src;
 }
+
+/* ───────────── several things at once ───────────── */
+
+export type AlignTo = "left" | "center" | "right" | "top" | "middle" | "bottom" | "spreadX" | "spreadY";
+/** Moves that line these elements up with each other, or with the page (`area`) when there is only one. */
+export function alignPatches(els: Element[], how: AlignTo, area: Rect): Record<string, Partial<Element>> {
+  const list = els.filter((e) => !e.locked).map((e) => ({ e, b: outerBox(e) })), out: Record<string, Partial<Element>> = {};
+  if (!list.length) return out;
+  const to = list.length > 1 ? unionBox(list.map((x) => x.b)) : area;
+  const put = (e: Element, dx: number, dy: number) => { out[e.id] = { x: Math.round(e.x + dx), y: Math.round(e.y + dy) }; };
+  if (how === "spreadX" || how === "spreadY") {
+    const X = how === "spreadX", at = (b: Rect) => (X ? b.x : b.y), len = (b: Rect) => (X ? b.w : b.h);
+    list.sort((a, b) => at(a.b) - at(b.b));
+    const gap = (len(to) - list.reduce((s, x) => s + len(x.b), 0)) / Math.max(1, list.length - 1);
+    let pos = at(to);
+    for (const { e, b } of list) { put(e, X ? pos - b.x : 0, X ? 0 : pos - b.y); pos += len(b) + gap; }
+    return out;
+  }
+  for (const { e, b } of list) {
+    if (how === "left") put(e, to.x - b.x, 0); else if (how === "right") put(e, to.x + to.w - b.x - b.w, 0); else if (how === "center") put(e, to.x + to.w / 2 - b.x - b.w / 2, 0);
+    else if (how === "top") put(e, 0, to.y - b.y); else if (how === "bottom") put(e, 0, to.y + to.h - b.y - b.h); else put(e, 0, to.y + to.h / 2 - b.y - b.h / 2);
+  }
+  return out;
+}
+/** What a frame holds, to hand over to another frame. */
+export const holding = (e: ImageEl) => ({ asset: e.asset, crop: e.crop, label: e.label, adjust: e.adjust, flipX: e.flipX, cutout: e.cutout });

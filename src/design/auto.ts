@@ -180,6 +180,29 @@ export function suggestions(photos: Asset[]): { id: string; name: string; elemen
   return out;
 }
 
+/** Put these photos on a spread next to what is there already: all its photos are laid out afresh, words and shapes stay on top. */
+export function fillSpread(s: Spread, add: Asset[], assets: Record<string, Asset>): Spread {
+  const old = s.elements.filter((e): e is ImageEl => e.type === "image" && !!assets[e.asset]), rest = s.elements.filter((e) => e.type !== "image");
+  const all = [...old.map((e) => assets[e.asset]), ...add];
+  const boxes = layOut(all, "bleed").elements;
+  const lift = Math.max(0, 11 - Math.min(Infinity, ...rest.map((e) => e.z)));
+  return { ...s, elements: [...boxes.map((b, i) => (i < old.length ? { ...b, id: old[i].id, adjust: old[i].adjust, flipX: old[i].flipX } : b)), ...rest.map((e) => ({ ...e, z: e.z + lift }))] };
+}
+
+/** New pages after spread `after` (never past the last one) holding these photos, about four to a spread. Returns the book and where the new pages start. */
+export function addPagesWith(book: Book, photos: Asset[], after: number): { book: Book; at: number; count: number } {
+  const at = Math.min(Math.max(after, 0), book.spreads.length - 2) + 1, themeId = book.spreads[at - 1].themeId, theme = book.themes.find((t) => t.id === themeId);
+  const n = Math.ceil(photos.length / 4.5), avoid: string[] = [], made: Spread[] = [];
+  for (let k = 0, i = 0; k < n; k++) {
+    const take = Math.round(((k + 1) * photos.length) / n) - i, l = layOut(photos.slice(i, i + take), "bleed", avoid);
+    i += take; avoid.push(l.sig);
+    made.push({ id: uid("p"), themeId, left: 0, right: 0, role: "collage", bg: theme?.paper ?? book.style.paper, elements: l.elements });
+  }
+  const spreads = [...book.spreads];
+  spreads.splice(at, 0, ...made);
+  return { book: normalize({ ...book, spreads }), at, count: made.length };
+}
+
 /** Change the page proportions. Spreads that are only photos filling both pages are tiled anew for the new shape, so none of
  *  them ends up as a thin slice; everything else keeps its place and stretches with the page. */
 export function reformat(book: Book, assets: Record<string, Asset>, h: number, trimMm: [number, number]): Book {
@@ -212,7 +235,7 @@ export interface BuildInput {
   blankPages?: number;
 }
 
-const titleOf = (s: string) => s.replace(/^\s*\d+\s*[.\-_)]\s*/, "").trim() || s;
+const titleOf = (s: string) => s.normalize("NFC").replace(/^\s*\d+\s*[.\-_)]\s*/, "").trim() || s;
 
 export function buildBook(i: BuildInput): Book {
   setPageHeight(i.page.h);

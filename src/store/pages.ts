@@ -83,6 +83,17 @@ export function moveSpread(book: Book, index: number, dir: -1 | 1): Book | null 
   return normalize({ ...book, spreads });
 }
 
+/** Put spread `from` so that it ends up at position `to`, in the chapter of the pages it lands behind. The two beside the covers stay put. */
+export function moveSpreadTo(book: Book, from: number, to: number): Book | null {
+  const n = book.spreads.length;
+  if (from <= 0 || from >= n - 1) return null;
+  to = Math.min(n - 2, Math.max(1, to));
+  if (to === from) return null;
+  const spreads = [...book.spreads], [s] = spreads.splice(from, 1);
+  spreads.splice(to, 0, { ...s, themeId: spreads[to - 1].themeId });
+  return normalize({ ...book, spreads });
+}
+
 /** Start a new chapter at this spread: it and the rest of its chapter move to the new one. */
 export function splitChapter(book: Book, index: number, title: string): Book {
   const id = uid("c"), from = book.spreads[index].themeId, at = book.themes.findIndex((t) => t.id === from);

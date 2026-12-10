@@ -10,9 +10,9 @@ import type { Asset, Book, Element, ImageEl, Mask, Sheet, ShapeEl, TextEl } from
 import { PAGE_H, PAGE_W } from "../../data/types";
 import { adjustedCanvas, isNeutral } from "../../design/adjust";
 import { PATHS } from "../../design/paths";
-import { ensureFont } from "../../design/fonts";
+import { ensureFont, spoken } from "../../design/fonts";
 import { images } from "../../design/images";
-import { layoutText, maskPath, renderToCanvas, shapeMask, sourceRect } from "../../design/render";
+import { heightOf, layoutText, maskPath, plateRect, renderToCanvas, shapeMask, sourceRect } from "../../design/render";
 import { parseColor, type RGBA } from "./color";
 import { iccFits, scanJpeg, type JpegInfo } from "./jpeg";
 import { loadSource } from "./sources";
@@ -328,22 +328,35 @@ class Exporter {
   /* ───────────── lettering and shapes ───────────── */
 
   private async text(pc: PageCtx, el: TextEl): Promise<string[]> {
-    const raw = el.upper ? el.text.toUpperCase() : el.text;
+    const raw = spoken(el.text, el.upper);
     if (!raw.trim()) return [];
     await ensureFont(el.font, el.weight, el.italic, raw);
     const lay = layoutText(el);
-    const pad = el.size * 0.3 + (el.outline?.w ?? 0);
+    const pad = el.size * 0.5 + (el.outline?.w ?? 0);
     const xs = lay.lines.flatMap((l) => [l.x, l.x + l.w]);
     const reg = { x: Math.min(el.x, ...xs) - pad, y: el.y - pad, w: 0, h: lay.h + 2 * pad };
     reg.w = Math.max(el.x + el.w, ...xs) + pad - reg.x;
     const px = Math.min(this.textPx, Math.sqrt(MAX_RASTER_PX / (reg.w * reg.h)));
     const cv = document.createElement("canvas");
     // black on transparent: the alpha is the lettering, the colour is applied by the PDF
-    const solid: TextEl = { ...el, color: "#000", outline: el.outline ? { ...el.outline, color: "#000" } : undefined, rot: 0, opacity: 1, blend: "normal" };
+    const solid: TextEl = { ...el, plate: undefined, shadow: undefined, color: "#000", outline: el.outline ? { ...el.outline, color: "#000" } : undefined, rot: 0, opacity: 1, blend: "normal" };
     await renderToCanvas(cv, { sheet: { bg: "rgba(0,0,0,0)", elements: [solid] }, region: reg, px, assets: {} });
     const c = parseColor(el.outline ? el.outline.color : el.color);
     const id = await this.alphaRaster(alphaOf(cv), cv.width, cv.height, c);
-    return this.placeOps(pc, id, reg.x, reg.y, cv.width / px, cv.height / px, (el.opacity ?? 1) * c.a, BLEND[el.blend ?? "normal"]);
+    const under: string[] = [];
+    if (el.plate) {
+      const p = plateRect(el, lay), pc0 = parseColor(el.plate.color);
+      under.push(pc.gs((el.opacity ?? 1) * pc0.a, BLEND[el.blend ?? "normal"]), rgb(pc0), `${maskOps({ kind: "round", r: el.plate.r }, p.x, p.y, p.w, p.h)} f`);
+    }
+    if (el.shadow && !el.outline) {
+      // soft, so print resolution for it is low: the lettering drawn with it is hidden under the real one
+      const sp = el.shadow.blur * 2 + Math.hypot(el.shadow.dx, el.shadow.dy) + pad, sr = { x: reg.x - sp, y: reg.y - sp, w: reg.w + 2 * sp, h: reg.h + 2 * sp };
+      const spx = Math.min(this.softPx, Math.sqrt(MAX_RASTER_PX / (sr.w * sr.h))), sc = document.createElement("canvas");
+      await renderToCanvas(sc, { sheet: { bg: "rgba(0,0,0,0)", elements: [{ ...solid, plate: undefined, color: "#000", shadow: { ...el.shadow, color: "#000" } }] }, region: sr, px: spx, assets: {} });
+      const col = parseColor(el.shadow.color);
+      under.push(...this.placeOps(pc, await this.alphaRaster(alphaOf(sc), sc.width, sc.height, col), sr.x, sr.y, sc.width / spx, sc.height / spx, (el.opacity ?? 1) * col.a, "Normal"));
+    }
+    return under.concat(this.placeOps(pc, id, reg.x, reg.y, cv.width / px, cv.height / px, (el.opacity ?? 1) * c.a, BLEND[el.blend ?? "normal"]));
   }
 
   private async shape(pc: PageCtx, el: ShapeEl): Promise<string[]> {
@@ -394,7 +407,7 @@ class Exporter {
 /** Rotation about the element's centre, the way the canvas renderer turns it. */
 function wrapRot(el: Element): string[] {
   if (!el.rot) return [];
-  const cx = el.x + el.w / 2, cy = el.y + el.h / 2, t = (el.rot * Math.PI) / 180, c = Math.cos(t), s = Math.sin(t);
+  const cx = el.x + el.w / 2, cy = el.y + heightOf(el) / 2, t = (el.rot * Math.PI) / 180, c = Math.cos(t), s = Math.sin(t);
   return [`1 0 0 1 ${num(cx)} ${num(cy)} cm ${num(c)} ${num(s)} ${num(-s)} ${num(c)} 0 0 cm 1 0 0 1 ${num(-cx)} ${num(-cy)} cm`];
 }
 
