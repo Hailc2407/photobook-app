@@ -233,7 +233,7 @@
 .stylegrid button b { font-size: 17px; font-weight: 400; } .stylegrid button[data-on="true"], .stylegrid button:focus-visible { outline: 2px solid #f0c14b; outline-offset: 1px; }
 .reader .brand .tbtn { margin-right: 12px; }
 @media (max-width: 900px) {
-  .editor { grid-template-columns: minmax(0, 1fr); grid-template-rows: 54px minmax(0, 1fr) 190px 220px; }
+  .editor { grid-template-columns: minmax(0, 1fr); grid-template-rows: 54px minmax(0, 1fr) 212px 220px; }
   .stage-area { grid-row: 2; } .rail { grid-row: 3; border-right: 0; border-top: 1px solid rgba(255,255,255,.1); } .inspector { grid-row: 4; border-left: 0; border-top: 1px solid rgba(255,255,255,.1); }
   .pagelist { flex-direction: row; overflow-x: auto; overflow-y: hidden; } .pagelist .grp { width: auto; flex: none; } .pagelist > * { flex: none; }
   .photos { grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); }
